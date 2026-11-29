@@ -112,9 +112,20 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 #editbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;overflow:auto;padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px))}
 #editbox .panel,#onboard .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;max-width:520px;margin:10px auto}
 .ed{margin-right:6px}
-.titem{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);font-size:15px}
-.titem .tn{flex:1;word-break:break-word}
-#toolAdd{margin-top:0;width:auto;flex:none;padding:9px 16px}
+.tgrp{border-top:1px solid var(--line)}
+.tghead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 2px;font-weight:700;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.trow{display:flex;align-items:center;gap:8px;padding:9px 2px 9px 14px;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.trow .bx{width:22px;height:22px;border:2px solid var(--sub);border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
+.trow.on .bx{background:var(--main);border-color:var(--main)}
+.trow .tn{flex:1;word-break:break-word}
+.trow .tag,.tline .tag{font-size:10px;margin:0 0 0 4px}
+.trow .ed{float:none;flex:none;margin:0}
+.tag.st-p{background:rgba(14,165,233,.16);color:#0ea5e9;font-weight:700}
+.tag.st-s{background:rgba(168,85,247,.16);color:#a855f7;font-weight:700}
+.tag.st-e{background:rgba(249,115,22,.16);color:#f97316;font-weight:700}
+.tcat{font-size:12px;font-weight:700;color:var(--sub);margin-top:6px}
+.tcat:first-child{margin-top:0}
+.tline{font-size:14px;word-break:break-word}
 #toast{z-index:50;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;display:none}
 </style>
 </head>
@@ -193,6 +204,15 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 <div class="card"><h2>🎯 숙련도</h2><div id="skillBox"></div></div>
 
 <div class="card"><h2>📚 수술별 대시보드</h2><div id="list"></div></div>
+<div class="card">
+  <h2>🧰 도구 목록</h2>
+  <div id="libBox">
+    <p class="sub" style="margin:0">엑셀·구글시트에서 <b>대분류 | 소분류 | 멸균방법 | 방</b> 4칸을 복사해 붙여넣으세요. 쉼표로 나눠 적어도 돼요. 멸균방법은 P1, P5, Sterrad, EO 중 하나예요.</p>
+    <textarea id="libIn" rows="4" style="margin-top:8px" placeholder="N/H, storz N/H, P1, Rm15"></textarea>
+    <button id="libImport">가져오기</button>
+    <div id="libList" style="margin-top:6px"></div>
+  </div>
+</div>
 <div class="card">
   <h2>💾 백업 / 복원</h2>
   <div id="backupBox">
@@ -355,6 +375,7 @@ function render(){
   renderRecent();
   renderSkill();
   renderPreview();
+  renderLib();
   renderNag();
 }
 
@@ -371,52 +392,195 @@ $("name").addEventListener("change", renderPreview);
 $("doc").addEventListener("change", renderPreview);
 $("prevBody").addEventListener("click", e => { const k = e.target.dataset.pk; if (k) openNote(k); });
 
-// 집도의 선호 도구: {"수술명|집도의": [도구, ...]} (백업 대상, 키는 prefNotes와 같은 방식)
+// 도구 목록(대분류-소분류) + 집도의 선호 도구 (둘 다 백업 대상)
+// 도구 목록: [{cat, name, ster, room}] · 선호 도구: {"수술명|집도의": ["대분류\t소분류", ...]}
+const STER = ["P1", "P5", "Sterrad", "EO"];
+const TSEP = "\t";
 let tools = loadObj("surgeryTools");
+let lib = [];
+try{ const v = JSON.parse(localStorage.getItem("surgeryToolLib")); if (Array.isArray(v)) lib = v.filter(t => t && t.cat && t.name); }catch(e){}
 function storeTools(){ try{ localStorage.setItem("surgeryTools", JSON.stringify(tools)); }catch(e){} }
+function storeLib(){ try{ localStorage.setItem("surgeryToolLib", JSON.stringify(lib)); }catch(e){} }
 function toolsOf(k){ return Array.isArray(tools[k]) ? tools[k] : []; }
-// 도구 편집 창: 수술별 대시보드의 "🧰 선호 도구" 카드에서 열림. 바꾸면 바로 저장
-let toolKey = null;
-function drawTools(){
-  const key = toolKey, cut = key.lastIndexOf("|"), sName = key.slice(0, cut), dName = key.slice(cut + 1), tl = toolsOf(key);
-  // 추천: 같은 수술의 다른 집도의 → 같은 집도의의 다른 수술 → 그 밖 순서
-  const score = {};
+const tid = t => t.cat + TSEP + t.name;
+const tcatOf = id => id.slice(0, id.indexOf(TSEP));
+const tname = id => id.slice(id.indexOf(TSEP) + 1);
+function findTool(id){ return lib.find(t => tid(t) === id); }
+function libCats(){ const c = []; lib.forEach(t => { if (!c.includes(t.cat)) c.push(t.cat); }); return c; }
+function normSter(v){ v = String(v || "").trim().toLowerCase(); return STER.find(x => x.toLowerCase() === v) || ""; }
+// 멸균방법 태그 색: P1·P5 같은 색, Sterrad, EO 각각 다른 색
+const STER_CLS = { P1: "st-p", P5: "st-p", Sterrad: "st-s", EO: "st-e" };
+function toolTags(t){ return t ? (t.ster ? `<span class="tag ${STER_CLS[t.ster] || ""}">${h(t.ster)}</span>` : "") + (t.room ? `<span class="tag">${h(t.room)}</span>` : "") : ""; }
+// 고른 도구를 대분류별로 묶음 (순서는 도구 목록 순서)
+function groupIds(ids){
+  const pos = id => { const i = lib.findIndex(t => tid(t) === id); return i < 0 ? 1e9 : i; };
+  const g = {};
+  ids.slice().sort((a, b) => pos(a) - pos(b)).forEach(id => { (g[tcatOf(id)] = g[tcatOf(id)] || []).push(id); });
+  return Object.keys(g).sort((a, b) => pos(g[a][0]) - pos(g[b][0])).map(c => [c, g[c]]);
+}
+// 예전 방식(도구 이름만)은 "기타" 대분류로 옮기고, 목록에 없는 도구는 목록에 채워 넣음
+(function fixTools(){
+  let ch = false;
   Object.keys(tools).forEach(k => {
-    if (k === key) return;
-    const w = k.startsWith(sName + "|") ? 3 : k.endsWith("|" + dName) ? 2 : 1;
-    toolsOf(k).forEach(t => { if (!tl.includes(t)) score[t] = (score[t] || 0) + w; });
+    if (!Array.isArray(tools[k])) { delete tools[k]; ch = true; return; }
+    tools[k] = tools[k].map(x => {
+      x = String(x);
+      if (!x.includes(TSEP)) { x = "기타" + TSEP + x; ch = true; }
+      if (!findTool(x)) { lib.push({ cat: tcatOf(x), name: tname(x), ster: "", room: "" }); ch = true; }
+      return x;
+    });
   });
-  const sug = Object.keys(score).sort((a, b) => score[b] - score[a]).slice(0, 12);
+  if (ch) { storeTools(); storeLib(); }
+})();
+
+// 선호 도구 고르기 창: 수술별 대시보드의 "🧰 선호 도구" 카드에서 열림. 체크하면 바로 저장
+let toolKey = null, toolQ = "", toolSter = "", toolOpen = new Set();
+function openTools(key){
+  toolKey = key; toolQ = ""; toolSter = "";
+  toolOpen = new Set(toolsOf(key).map(tcatOf));
+  const cut = key.lastIndexOf("|");
   $("editbox").innerHTML = `<div class="panel" id="toolPanel"><h2>🧰 선호 도구</h2>
-    <div class="sub">${h(dName)} · ${h(sName)}</div>
-    <div style="margin-top:6px">${tl.map(t => `<div class="titem"><span class="tn">${h(t)}</span><span class="x" data-tx="${h(t)}">✕</span></div>`).join("") || '<p class="sub" style="margin:4px 0">아직 등록한 도구가 없어요.</p>'}</div>
-    <div class="row" style="margin-top:8px"><input id="toolIn" placeholder="예: 메젠바움, 3-0 바이크릴 (쉼표로 여러 개)" enterkeyhint="done"><button id="toolAdd">추가</button></div>
-    ${sug.length ? `<div class="sub" style="margin:8px 0 4px">다른 목록에서 바로 추가</div><div>${sug.map(t => `<button class="sbtn" data-ts="${h(t)}">+ ${h(t)}</button>`).join("")}</div>` : ""}
+    <div class="sub">${h(key.slice(cut + 1))} · ${h(key.slice(0, cut))}</div>
+    <input id="toolQ" placeholder="🔍 도구 검색" style="margin-top:8px">
+    <div style="margin-top:8px">${["", ...STER].map(s => `<button class="sbtn${s ? "" : " on"}" data-fs="${s}">${s || "전체"}</button>`).join("")}</div>
+    <div id="tlBody"></div>
+    <details class="fold" id="toolNew"><summary>➕ 목록에 없는 도구 직접 추가</summary>
+      <label>대분류</label><input id="tnCat" list="tnCats" placeholder="예: N/H"><datalist id="tnCats">${libCats().map(c => `<option value="${h(c)}">`).join("")}</datalist>
+      <label>소분류</label><input id="tnName" placeholder="예: storz N/H">
+      <div class="row"><div><label>멸균방법</label><select id="tnSter"><option value="">선택 안 함</option>${STER.map(s => `<option>${s}</option>`).join("")}</select></div>
+        <div><label>방</label><input id="tnRoom" placeholder="예: Rm15"></div></div>
+      <button id="tnAdd">추가하고 체크</button>
+    </details>
     <button id="toolDone">완료</button></div>`;
+  drawToolList();
+  $("editbox").style.display = "block";
 }
-function addTools(text){
-  const cur = toolsOf(toolKey).slice();
-  text.split(/[,，\n]/).map(t => t.trim()).filter(Boolean).forEach(t => { if (!cur.includes(t)) cur.push(t); });
-  tools[toolKey] = cur; storeTools(); drawTools(); render();
-  setTimeout(() => $("toolIn") && $("toolIn").focus(), 0);
+function drawToolList(){
+  const sel = toolsOf(toolKey), q = toolQ.trim().toLowerCase(), filt = !!(q || toolSter);
+  const show = lib.filter(t => (!toolSter || t.ster === toolSter) && (!q || (t.cat + " " + t.name + " " + (t.room || "")).toLowerCase().includes(q)));
+  const cats = libCats().filter(c => show.some(t => t.cat === c));
+  let html = cats.map(c => {
+    const all = lib.filter(t => t.cat === c), n = all.filter(t => sel.includes(tid(t))).length, open = filt || toolOpen.has(c);
+    const rows = open ? show.filter(t => t.cat === c).map(t => { const on = sel.includes(tid(t)); return `<div class="trow${on ? " on" : ""}" data-tc="${h(tid(t))}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(t.name)}</span>${toolTags(t)}</div>`; }).join("") : "";
+    return `<div class="tgrp"><div class="tghead" data-tg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${n}/${all.length}</span></div>${rows}</div>`;
+  }).join("");
+  if (!lib.length) html = '<p class="sub">아직 도구 목록이 없어요. 설정 탭 "🧰 도구 목록"에서 붙여넣거나, 아래에서 직접 추가해 주세요.</p>';
+  else if (!cats.length) html = `<p class="sub">찾는 도구가 없어요.</p>${q ? `<button class="srt" id="tnQuick">"${h(toolQ.trim())}" 직접 추가</button>` : ""}`;
+  $("tlBody").innerHTML = `<div style="margin-top:8px">${html}</div>`;
 }
-function openTools(key){ toolKey = key; drawTools(); $("editbox").style.display = "block"; }
+function setTool(id, on){
+  const cur = toolsOf(toolKey).filter(x => x !== id);
+  if (on) cur.push(id);
+  if (cur.length) tools[toolKey] = cur; else delete tools[toolKey];
+  storeTools(); drawToolList(); render();
+}
 $("editbox").addEventListener("click", e => {
   if (!$("toolPanel")) return;
-  const t = e.target.closest("[data-tx],[data-ts],#toolAdd,#toolDone");
+  const t = e.target.closest("[data-tg],[data-tc],[data-fs],#tnQuick,#tnAdd,#toolDone");
   if (!t) return;
-  if (t.dataset.tx !== undefined) {
-    tools[toolKey] = toolsOf(toolKey).filter(x => x !== t.dataset.tx);
-    if (!tools[toolKey].length) delete tools[toolKey];
-    storeTools(); drawTools(); render();
+  if (t.dataset.tg !== undefined) {
+    const c = t.dataset.tg;
+    if (toolQ.trim() || toolSter) return;
+    if (toolOpen.has(c)) toolOpen.delete(c); else toolOpen.add(c);
+    drawToolList();
   }
-  else if (t.dataset.ts !== undefined) addTools(t.dataset.ts);
-  else if (t.id === "toolAdd") { const v = $("toolIn").value; if (v.trim()) addTools(v); }
+  else if (t.dataset.tc !== undefined) setTool(t.dataset.tc, !toolsOf(toolKey).includes(t.dataset.tc));
+  else if (t.dataset.fs !== undefined) {
+    toolSter = t.dataset.fs;
+    document.querySelectorAll("#toolPanel [data-fs]").forEach(b => b.classList.toggle("on", b === t));
+    drawToolList();
+  }
+  else if (t.id === "tnQuick") { $("toolNew").open = true; $("tnName").value = toolQ.trim(); $("tnCat").focus(); }
+  else if (t.id === "tnAdd") {
+    const cat = $("tnCat").value.trim() || "기타", name = $("tnName").value.trim();
+    if (!name) { say("소분류(도구 이름)를 적어 주세요"); return; }
+    const id = cat + TSEP + name;
+    if (!findTool(id)) { lib.push({ cat, name, ster: $("tnSter").value, room: $("tnRoom").value.trim() }); storeLib(); }
+    toolOpen.add(cat);
+    ["tnCat", "tnName", "tnRoom"].forEach(x => { $(x).value = ""; }); $("tnSter").value = "";
+    $("tnCats").innerHTML = libCats().map(c => `<option value="${h(c)}">`).join("");
+    setTool(id, true);
+    say("추가하고 체크했어요");
+  }
   else if (t.id === "toolDone") $("editbox").style.display = "none";
 });
-$("editbox").addEventListener("keydown", e => {
-  if (e.target.id === "toolIn" && e.key === "Enter" && !e.isComposing && e.target.value.trim()) { e.preventDefault(); addTools(e.target.value); }
+$("editbox").addEventListener("input", e => {
+  if (e.target.id === "toolQ") { toolQ = e.target.value; drawToolList(); }
 });
+
+// 설정 탭 "🧰 도구 목록": 붙여넣기로 가져오기 + 대분류별 접기 + 하나씩 수정/삭제
+let libOpen = new Set();
+function renderLib(){
+  const cats = libCats();
+  $("libList").innerHTML = lib.length
+    ? `<div class="dh">등록된 도구 ${lib.length}개</div>` + cats.map(c => {
+        const items = lib.filter(t => t.cat === c), open = libOpen.has(c);
+        const rows = open ? items.map(t => `<div class="trow"><span class="tn">${h(t.name)}</span>${toolTags(t)}<button class="ed" data-le="${h(tid(t))}">수정</button></div>`).join("") : "";
+        return `<div class="tgrp"><div class="tghead" data-lg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${items.length}</span></div>${rows}</div>`;
+      }).join("")
+    : '<p class="sub">아직 등록된 도구가 없어요.</p>';
+}
+function importLib(text){
+  let add = 0, upd = 0, bad = 0, skip = 0, lastCat = "";
+  text.split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const c = (line.includes("\t") ? line.split("\t") : line.split(",")).map(x => x.trim());
+    if (c[0] === "대분류") return;
+    const cat = c[0] || lastCat, name = c[1] || "";   // 대분류 칸이 비면 위 줄의 대분류 (병합 셀)
+    if (!cat || !name) { skip++; return; }
+    lastCat = cat;
+    const ster = normSter(c[2]), room = c[3] || "";
+    if (c[2] && !ster) bad++;
+    const ex = findTool(cat + TSEP + name);
+    if (ex) { ex.ster = ster; ex.room = room; upd++; }
+    else { lib.push({ cat, name, ster, room }); add++; }
+  });
+  if (!add && !upd) { say("가져올 줄이 없어요. 대분류와 소분류는 꼭 있어야 해요"); return; }
+  storeLib(); render();
+  $("libIn").value = "";
+  say(`새로 ${add}개 · 갱신 ${upd}개` + (bad ? ` · 멸균방법을 못 알아본 ${bad}줄은 비워 뒀어요` : "") + (skip ? ` · ${skip}줄 건너뜀` : ""));
+}
+$("libImport").onclick = () => { const v = $("libIn").value; if (v.trim()) importLib(v); };
+$("libList").addEventListener("click", e => {
+  const g = e.target.closest("[data-lg]"), b = e.target.closest("[data-le]");
+  if (g) { const c = g.dataset.lg; if (libOpen.has(c)) libOpen.delete(c); else libOpen.add(c); renderLib(); }
+  else if (b) openLibEdit(b.dataset.le);
+});
+// 도구 하나 수정: 이름·대분류를 바꾸면 선호 도구에 들어간 것도 함께 바뀜. 삭제하면 선호 도구에서도 빠짐
+function openLibEdit(id){
+  const t = findTool(id);
+  if (!t) return;
+  const box = $("editbox");
+  const used = () => Object.keys(tools).filter(k => toolsOf(k).includes(id)).length;
+  box.innerHTML = `<div class="panel"><h2>🧰 도구 수정</h2>
+    <label>대분류</label><input id="leCat" list="leCats"><datalist id="leCats">${libCats().map(c => `<option value="${h(c)}">`).join("")}</datalist>
+    <label>소분류</label><input id="leName">
+    <div class="row"><div><label>멸균방법</label><select id="leSter"><option value="">선택 안 함</option>${STER.map(s => `<option${s === t.ster ? " selected" : ""}>${s}</option>`).join("")}</select></div>
+      <div><label>방</label><input id="leRoom" placeholder="예: Rm15"></div></div>
+    <p class="sub" style="margin:8px 0 0">선호 도구로 고른 곳: ${used()}곳</p>
+    <div class="row"><button id="eNo">취소</button><button id="eYes">저장</button></div>
+    <div style="margin-top:12px"><button class="srt" id="leDel">도구 삭제</button></div></div>`;
+  $("leCat").value = t.cat; $("leName").value = t.name; $("leRoom").value = t.room || "";
+  box.style.display = "block";
+  $("eNo").onclick = () => { box.style.display = "none"; };
+  $("eYes").onclick = () => {
+    const cat = $("leCat").value.trim() || "기타", name = $("leName").value.trim();
+    if (!name) { say("소분류(도구 이름)를 적어 주세요"); return; }
+    const nid = cat + TSEP + name;
+    if (nid !== id && findTool(nid)) { alert("같은 대분류에 이미 있는 도구예요"); return; }
+    t.cat = cat; t.name = name; t.ster = $("leSter").value; t.room = $("leRoom").value.trim();
+    if (nid !== id) { Object.keys(tools).forEach(k => { tools[k] = toolsOf(k).map(x => x === id ? nid : x); }); storeTools(); libOpen.add(cat); }
+    storeLib(); box.style.display = "none"; say("도구를 수정했어요"); render();
+  };
+  $("leDel").onclick = async () => {
+    const n = used();
+    box.style.display = "none";
+    if (!(await ask(`"${h(t.name)}"을(를) 도구 목록에서 지울까요?${n ? ` 선호 도구 ${n}곳에서도 빠져요.` : ""}`))) return;
+    lib = lib.filter(x => x !== t);
+    Object.keys(tools).forEach(k => { tools[k] = toolsOf(k).filter(x => x !== id); if (!tools[k].length) delete tools[k]; });
+    storeLib(); storeTools(); render();
+  };
+}
 
 // 수술 목록 그리기 + 추가/삭제
 function renderTypes(){
@@ -662,7 +826,7 @@ $("docList").addEventListener("click", e => {
 const TABS = [["main", "🏠 홈"], ["stat", "📊 통계"], ["dash", "📚 수술별"], ["sub", "🏷️분과/🩺집도의"], ["set", "⚙️ 설정"]];
 document.querySelectorAll("main > .card").forEach(c => {
   if (c.classList.contains("hero")) return;
-  c.dataset.tab = c.contains($("list")) ? "dash" : (c.contains($("backupBox")) || c.contains($("setBox"))) ? "set" : (c.contains($("subList")) || c.contains($("typeList"))) ? "sub" : c.contains($("docList")) ? "sub" : (c.classList.contains("stats") || c.contains($("recentBox")) || c.contains($("skillBox"))) ? "stat" : "main";
+  c.dataset.tab = c.contains($("list")) ? "dash" : (c.contains($("backupBox")) || c.contains($("setBox")) || c.contains($("libBox"))) ? "set" : (c.contains($("subList")) || c.contains($("typeList"))) ? "sub" : c.contains($("docList")) ? "sub" : (c.classList.contains("stats") || c.contains($("recentBox")) || c.contains($("skillBox"))) ? "stat" : "main";
 });
 const tabBar = document.createElement("div");
 tabBar.className = "tabs";
@@ -782,7 +946,7 @@ function renderDash(){
     const key = dashName + "|" + k, open = openCards.has(key);
     const note = prefNotes[key] || "";
     const tl = toolsOf(key);
-    const toolCard = k ? `<div class="pref"><div><div class="pt">🧰 선호 도구</div><div class="pb">${tl.length ? tl.map(t => "· " + h(t)).join("\n") : '<span class="sub">아직 도구가 없어요. 수정을 눌러 적어 보세요</span>'}</div></div><button class="ed" data-tk="${h(key)}">수정</button></div>` : "";
+    const toolCard = k ? `<div class="pref"><div><div class="pt">🧰 선호 도구</div><div>${tl.length ? groupIds(tl).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => `<div class="tline">· ${h(tname(id))}${toolTags(findTool(id))}</div>`).join("")).join("") : '<span class="sub">아직 도구가 없어요. 수정을 눌러 골라 보세요</span>'}</div></div><button class="ed" data-tk="${h(key)}">수정</button></div>` : "";
     const prefBox = k ? `<div class="pref"><div><div class="pt">📌 이 수술 노트</div><div class="pb">${note.trim() ? h(note) : '<span class="sub">아직 노트가 없어요. 수정을 눌러 적어 보세요</span>'}</div></div><button class="ed" data-pk="${h(key)}">수정</button></div>` : "";
     return `<div class="dcard"><div class="dhead" data-k="${h(key)}"><div class="dtitle">${open ? "▾" : "▸"} ${k ? "🩺 " + h(k) : "집도의 미지정"} <span class="tag">${arr.length}회</span></div><div>${apTags}</div></div>${toolCard}${prefBox}${open ? memos : ""}</div>`;
   }).join("");
@@ -853,7 +1017,7 @@ $("who").onclick = () => openProfile(false);
 if (!profile) openProfile(true);
 
 // 백업 / 복원: 앱의 모든 저장 데이터를 JSON 한 덩어리로 내보내고 되살림
-const BKEYS = ["surgeryTools", "surgeryLog", "surgeryTypes", "surgeryCustomDepts", "surgeryDepts", "surgerySubs", "surgerySubOf", "surgerySurgeons", "surgerySort", "surgeryProfile", "surgeryPrefNotes", "surgerySettings"];
+const BKEYS = ["surgeryTools", "surgeryToolLib", "surgeryLog", "surgeryTypes", "surgeryCustomDepts", "surgeryDepts", "surgerySubs", "surgerySubOf", "surgerySurgeons", "surgerySort", "surgeryProfile", "surgeryPrefNotes", "surgerySettings"];
 function makeBackup(){
   const data = {};
   BKEYS.forEach(k => { try{ const v = localStorage.getItem(k); if (v !== null) data[k] = v; }catch(e){} });
