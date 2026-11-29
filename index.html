@@ -123,6 +123,7 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 .tag.st-p{background:rgba(14,165,233,.16);color:#0ea5e9;font-weight:700}
 .tag.st-s{background:rgba(168,85,247,.16);color:#a855f7;font-weight:700}
 .tag.st-e{background:rgba(249,115,22,.16);color:#f97316;font-weight:700}
+.tadd{margin:0 0 6px 14px}
 .tcat{font-size:12px;font-weight:700;color:var(--sub);margin-top:6px}
 .tcat:first-child{margin-top:0}
 .tline{font-size:14px;word-break:break-word}
@@ -462,7 +463,8 @@ function drawToolList(){
   let html = cats.map(c => {
     const all = lib.filter(t => t.cat === c), n = all.filter(t => sel.includes(tid(t))).length, open = filt || toolOpen.has(c);
     const rows = open ? show.filter(t => t.cat === c).map(t => { const on = sel.includes(tid(t)); return `<div class="trow${on ? " on" : ""}" data-tc="${h(tid(t))}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(t.name)}</span>${toolTags(t)}</div>`; }).join("") : "";
-    return `<div class="tgrp"><div class="tghead" data-tg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${n}/${all.length}</span></div>${rows}</div>`;
+    const add = open ? `<button class="srt tadd" data-ta="${h(c)}">+ ${h(c)}에 도구 추가</button>` : "";
+    return `<div class="tgrp"><div class="tghead" data-tg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${n}/${all.length}</span></div>${add}${rows}</div>`;
   }).join("");
   if (!lib.length) html = '<p class="sub">아직 도구 목록이 없어요. 설정 탭 "🧰 도구 목록"에서 붙여넣거나, 아래에서 직접 추가해 주세요.</p>';
   else if (!cats.length) html = `<p class="sub">찾는 도구가 없어요.</p>${q ? `<button class="srt" id="tnQuick">"${h(toolQ.trim())}" 직접 추가</button>` : ""}`;
@@ -476,7 +478,7 @@ function setTool(id, on){
 }
 $("editbox").addEventListener("click", e => {
   if (!$("toolPanel")) return;
-  const t = e.target.closest("[data-tg],[data-tc],[data-fs],#tnQuick,#tnAdd,#toolDone");
+  const t = e.target.closest("[data-tg],[data-tc],[data-ta],[data-fs],#tnQuick,#tnAdd,#toolDone");
   if (!t) return;
   if (t.dataset.tg !== undefined) {
     const c = t.dataset.tg;
@@ -490,6 +492,10 @@ $("editbox").addEventListener("click", e => {
     document.querySelectorAll("#toolPanel [data-fs]").forEach(b => b.classList.toggle("on", b === t));
     drawToolList();
   }
+  else if (t.dataset.ta !== undefined) {
+    $("toolNew").open = true; $("tnCat").value = t.dataset.ta;
+    $("toolNew").scrollIntoView({ block: "center" }); $("tnName").focus();
+  }
   else if (t.id === "tnQuick") { $("toolNew").open = true; $("tnName").value = toolQ.trim(); $("tnCat").focus(); }
   else if (t.id === "tnAdd") {
     const cat = $("tnCat").value.trim() || "기타", name = $("tnName").value.trim();
@@ -497,7 +503,7 @@ $("editbox").addEventListener("click", e => {
     const id = cat + TSEP + name;
     if (!findTool(id)) { lib.push({ cat, name, ster: $("tnSter").value, room: $("tnRoom").value.trim() }); storeLib(); }
     toolOpen.add(cat);
-    ["tnCat", "tnName", "tnRoom"].forEach(x => { $(x).value = ""; }); $("tnSter").value = "";
+    ["tnName", "tnRoom"].forEach(x => { $(x).value = ""; }); $("tnSter").value = ""; $("tnName").focus();
     $("tnCats").innerHTML = libCats().map(c => `<option value="${h(c)}">`).join("");
     setTool(id, true);
     say("추가하고 체크했어요");
@@ -516,7 +522,8 @@ function renderLib(){
     ? `<div class="dh">등록된 도구 ${lib.length}개</div>` + cats.map(c => {
         const items = lib.filter(t => t.cat === c), open = libOpen.has(c);
         const rows = open ? items.map(t => `<div class="trow"><span class="tn">${h(t.name)}</span>${toolTags(t)}<button class="ed" data-le="${h(tid(t))}">수정</button></div>`).join("") : "";
-        return `<div class="tgrp"><div class="tghead" data-lg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${items.length}</span></div>${rows}</div>`;
+        const add = open ? `<button class="srt tadd" data-la="${h(c)}">+ ${h(c)}에 도구 추가</button>` : "";
+        return `<div class="tgrp"><div class="tghead" data-lg="${h(c)}"><span>${open ? "▾" : "▸"} ${h(c)}</span><span class="sub">${items.length}</span></div>${add}${rows}</div>`;
       }).join("")
     : '<p class="sub">아직 등록된 도구가 없어요.</p>';
 }
@@ -542,37 +549,47 @@ function importLib(text){
 }
 $("libImport").onclick = () => { const v = $("libIn").value; if (v.trim()) importLib(v); };
 $("libList").addEventListener("click", e => {
-  const g = e.target.closest("[data-lg]"), b = e.target.closest("[data-le]");
+  const g = e.target.closest("[data-lg]"), b = e.target.closest("[data-le]"), a = e.target.closest("[data-la]");
+  if (a) { openLibEdit(null, a.dataset.la); return; }
   if (g) { const c = g.dataset.lg; if (libOpen.has(c)) libOpen.delete(c); else libOpen.add(c); renderLib(); }
   else if (b) openLibEdit(b.dataset.le);
 });
 // 도구 하나 수정: 이름·대분류를 바꾸면 선호 도구에 들어간 것도 함께 바뀜. 삭제하면 선호 도구에서도 빠짐
-function openLibEdit(id){
-  const t = findTool(id);
+// id 없이 대분류만 주면 그 대분류에 새 도구 추가
+function openLibEdit(id, newCat){
+  const isNew = !id;
+  const t = isNew ? { cat: newCat || "", name: "", ster: "", room: "" } : findTool(id);
   if (!t) return;
   const box = $("editbox");
   const used = () => Object.keys(tools).filter(k => toolsOf(k).includes(id)).length;
-  box.innerHTML = `<div class="panel"><h2>🧰 도구 수정</h2>
+  box.innerHTML = `<div class="panel"><h2>🧰 도구 ${isNew ? "추가" : "수정"}</h2>
     <label>대분류</label><input id="leCat" list="leCats"><datalist id="leCats">${libCats().map(c => `<option value="${h(c)}">`).join("")}</datalist>
     <label>소분류</label><input id="leName">
     <div class="row"><div><label>멸균방법</label><select id="leSter"><option value="">선택 안 함</option>${STER.map(s => `<option${s === t.ster ? " selected" : ""}>${s}</option>`).join("")}</select></div>
       <div><label>방</label><input id="leRoom" placeholder="예: Rm15"></div></div>
-    <p class="sub" style="margin:8px 0 0">선호 도구로 고른 곳: ${used()}곳</p>
-    <div class="row"><button id="eNo">취소</button><button id="eYes">저장</button></div>
-    <div style="margin-top:12px"><button class="srt" id="leDel">도구 삭제</button></div></div>`;
+    ${isNew ? "" : `<p class="sub" style="margin:8px 0 0">선호 도구로 고른 곳: ${used()}곳</p>`}
+    <div class="row"><button id="eNo">취소</button><button id="eYes">${isNew ? "추가" : "저장"}</button></div>
+    ${isNew ? "" : '<div style="margin-top:12px"><button class="srt" id="leDel">도구 삭제</button></div>'}</div>`;
   $("leCat").value = t.cat; $("leName").value = t.name; $("leRoom").value = t.room || "";
   box.style.display = "block";
+  if (isNew) $("leName").focus();
   $("eNo").onclick = () => { box.style.display = "none"; };
   $("eYes").onclick = () => {
     const cat = $("leCat").value.trim() || "기타", name = $("leName").value.trim();
     if (!name) { say("소분류(도구 이름)를 적어 주세요"); return; }
     const nid = cat + TSEP + name;
+    if (isNew) {
+      if (findTool(nid)) { alert("같은 대분류에 이미 있는 도구예요"); return; }
+      lib.push({ cat, name, ster: $("leSter").value, room: $("leRoom").value.trim() });
+      libOpen.add(cat); storeLib(); box.style.display = "none"; say("도구를 추가했어요"); render();
+      return;
+    }
     if (nid !== id && findTool(nid)) { alert("같은 대분류에 이미 있는 도구예요"); return; }
     t.cat = cat; t.name = name; t.ster = $("leSter").value; t.room = $("leRoom").value.trim();
     if (nid !== id) { Object.keys(tools).forEach(k => { tools[k] = toolsOf(k).map(x => x === id ? nid : x); }); storeTools(); libOpen.add(cat); }
     storeLib(); box.style.display = "none"; say("도구를 수정했어요"); render();
   };
-  $("leDel").onclick = async () => {
+  if (!isNew) $("leDel").onclick = async () => {
     const n = used();
     box.style.display = "none";
     if (!(await ask(`"${h(t.name)}"을(를) 도구 목록에서 지울까요?${n ? ` 선호 도구 ${n}곳에서도 빠져요.` : ""}`))) return;
