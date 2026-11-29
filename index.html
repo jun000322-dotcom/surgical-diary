@@ -212,6 +212,11 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
     <textarea id="libIn" rows="4" style="margin-top:8px" placeholder="N/H, storz N/H, P1, Rm15"></textarea>
     <button id="libImport">가져오기</button>
     <div id="libList" style="margin-top:6px"></div>
+    <div class="dh">도구 목록만 백업</div>
+    <p class="sub" style="margin:0">도구 목록을 표(대분류·소분류·멸균방법·방)로 저장해요. 엑셀에서 열 수 있고, 다른 폰에서 아래 "파일에서 가져오기"나 위 붙여넣기로 다시 넣을 수 있어요. 집도의 선호 도구는 들어가지 않아요. 가져오기는 기존 목록에 더하기만 하고 지우지는 않아요.</p>
+    <div class="row"><button id="libSave">목록 파일 저장</button><button id="libCopy">목록 복사</button></div>
+    <label>파일에서 가져오기</label>
+    <input type="file" id="libFile" accept=".tsv,.txt,.csv,text/plain,text/csv,text/tab-separated-values">
   </div>
 </div>
 <div class="card">
@@ -547,6 +552,38 @@ function importLib(text){
   $("libIn").value = "";
   say(`새로 ${add}개 · 갱신 ${upd}개` + (bad ? ` · 멸균방법을 못 알아본 ${bad}줄은 비워 뒀어요` : "") + (skip ? ` · ${skip}줄 건너뜀` : ""));
 }
+// 도구 목록만 백업: 탭으로 나눈 표(엑셀에서 열림, '가져오기'로 그대로 다시 넣을 수 있음)
+function libText(){ return ["대분류\t소분류\t멸균방법\t방", ...lib.map(t => [t.cat, t.name, t.ster || "", t.room || ""].join("\t"))].join("\n"); }
+$("libSave").onclick = async () => {
+  if (!lib.length) { say("저장할 도구가 없어요"); return; }
+  const name = `수술실생존일기-도구목록-${stamp()}.tsv`, text = libText();
+  try{
+    const file = new File([text], name, { type: "text/plain" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); say("도구 목록을 저장했어요"); return; }
+  }catch(e){ if (e && e.name === "AbortError") return; }
+  try{
+    const url = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/tab-separated-values;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    say("도구 목록을 저장했어요");
+  }catch(e){ say("파일 저장이 안 돼요. '목록 복사'를 이용해 주세요"); }
+};
+$("libCopy").onclick = async () => {
+  if (!lib.length) { say("복사할 도구가 없어요"); return; }
+  const txt = libText();
+  try{ await navigator.clipboard.writeText(txt); say("도구 목록을 복사했어요. 메모 앱이나 엑셀에 붙여넣어 보관하세요"); return; }catch(e){}
+  const ta = $("libIn"); ta.value = txt; ta.focus(); ta.select();
+  say("복사가 막혀 있어요. 위 칸의 내용을 직접 복사해 주세요 (가져오기는 누르지 마세요)");
+};
+$("libFile").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => importLib(String(r.result).replace(/^\ufeff/, ""));
+  r.readAsText(f);
+  e.target.value = "";
+};
 $("libImport").onclick = () => { const v = $("libIn").value; if (v.trim()) importLib(v); };
 $("libList").addEventListener("click", e => {
   const g = e.target.closest("[data-lg]"), b = e.target.closest("[data-le]"), a = e.target.closest("[data-la]");
