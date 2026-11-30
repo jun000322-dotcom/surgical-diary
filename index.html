@@ -60,6 +60,10 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 .item.drag{opacity:.45}
 .item.over{outline:2px dashed var(--main);outline-offset:-2px}
 .ngrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px}
+.qbox{position:relative;margin-bottom:10px}
+.qbox input{padding-right:36px}
+.qbox .x{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;font-size:18px;line-height:1}
+.dmore{display:block;margin:-2px auto 10px}
 .nbtn{margin:0;padding:8px 8px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:13px;text-align:left}
 .nbtn.on{background:var(--main);color:var(--on);border-color:var(--main)}
 .nbtn span{font-size:11px;opacity:.7}
@@ -209,7 +213,9 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 <div class="card"><h2>🕒 최근 경험</h2><div id="recentBox"></div></div>
 <div class="card"><h2>🎯 숙련도</h2><div id="skillBox"></div></div>
 
-<div class="card"><h2>📚 수술별 대시보드</h2><div id="list"></div></div>
+<div class="card"><h2>📚 수술별 대시보드</h2>
+  <div class="qbox"><input id="dashQ" placeholder="🔍 수술 검색 (초성 · 과 이름도 돼요)" autocomplete="off"><span class="x" id="dashX" hidden>×</span></div>
+  <div id="list"></div></div>
 <div class="card">
   <h2>🧰 도구 목록</h2>
   <div id="libBox">
@@ -987,16 +993,41 @@ $("list").addEventListener("click", e => {
   if (hd) { const k = hd.dataset.k; if (openCards.has(k)) openCards.delete(k); else openCards.add(k); render(); return; }
   const nb = e.target.closest(".nbtn");
   if (nb) { dashName = nb.dataset.n; render(); }
+  if (e.target.closest(".dmore")) { dashMore = !dashMore; renderDash(); }
 });
+$("dashQ").addEventListener("input", renderDash);
+$("dashX").onclick = () => { $("dashQ").value = ""; renderDash(); $("dashQ").focus(); };
 
 // 수술별 대시보드: 수술 버튼 → 집도의별 카드(횟수 · 수술 방식 · 메모)
+// 검색: 수술명 · 분과 · 과(영문 약자/한글 이름), 초성으로도 찾기 (예: ㅊㅅ → 충수절제술)
+const DEPT_KO = Object.fromEntries(Object.entries(OLD).map(([k, v]) => [v, k]));
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+function cho(t){ return t.replace(/[가-힣]/g, c => CHO[Math.floor((c.charCodeAt(0) - 0xAC00) / 588)]); }
+function normQ(t){ return String(t).toLowerCase().replace(/\s+/g, ""); }
+function dashMatch(n, q){
+  const d = deptFor(n), t = normQ([n, subFor(n), d, DEPT_KO[d] || ""].join("|"));
+  return t.includes(q) || cho(t).includes(q);
+}
+const DASH_TOP = 6;
+let dashMore = false;
 function renderDash(){
   const names = [...types];
   logs.forEach(l => { if (!names.includes(l.name)) names.push(l.name); });
   names.sort((a, b) => countOf(b) - countOf(a));
+  const q = normQ($("dashQ").value);
+  $("dashX").hidden = !q;
   if (!names.length) { $("list").innerHTML = '<p class="sub">아직 추가한 수술이 없어요.</p>'; return; }
   if (!names.includes(dashName)) dashName = names[0];
-  const btns = names.map(n => `<button class="nbtn${n === dashName ? " on" : ""}" data-n="${h(n)}">${h(n)} <span>${countOf(n)}</span></button>`).join("");
+  let shown, more = "";
+  if (q) {
+    shown = names.filter(n => dashMatch(n, q));
+    if (shown.length === 1) dashName = shown[0];
+  } else if (names.length > DASH_TOP) {
+    shown = dashMore ? names : names.slice(0, DASH_TOP);
+    if (!shown.includes(dashName)) shown = [...shown, dashName];
+    more = `<button class="srt dmore">${dashMore ? "접기 ▴" : `더보기 (+${names.length - DASH_TOP}) ▾`}</button>`;
+  } else shown = names;
+  const btns = shown.map(n => `<button class="nbtn${n === dashName ? " on" : ""}" data-n="${h(n)}">${h(n)} <span>${countOf(n)}</span></button>`).join("");
   const mine = logs.filter(l => l.name === dashName).reverse();
   const groups = {};
   mine.forEach(l => { const k = l.doc || ""; (groups[k] = groups[k] || []).push(l); });
@@ -1013,7 +1044,7 @@ function renderDash(){
     const prefBox = k ? `<div class="pref"><div><div class="ph"><div class="pt">📌 이 수술 노트</div><button class="ed" data-pk="${h(key)}">수정</button></div><div class="pb">${note.trim() ? h(note) : '<span class="sub">아직 노트가 없어요. 수정을 눌러 적어 보세요</span>'}</div></div></div>` : "";
     return `<div class="dcard"><div class="dhead" data-k="${h(key)}"><div class="dtitle">${open ? "▾" : "▸"} ${k ? "🩺 " + h(k) : "집도의 미지정"} <span class="tag">${arr.length}회</span></div><div>${apTags}</div></div>${toolCard}${prefBox}${open ? memos : ""}</div>`;
   }).join("");
-  $("list").innerHTML = `<div class="ngrid">${btns}</div><div class="dh" style="margin-top:6px">${h(dashName)} · 총 ${mine.length}회</div>` + (cards || '<p class="sub">아직 이 수술의 기록이 없어요.</p>');
+  $("list").innerHTML = (shown.length ? `<div class="ngrid">${btns}</div>` : '<p class="sub">찾는 수술이 없어요.</p>') + more + `<div class="dh" style="margin-top:6px">${h(dashName)} · 총 ${mine.length}회</div>` + (cards || '<p class="sub">아직 이 수술의 기록이 없어요.</p>');
 }
 
 // 메모 수정 창 (전체 항목 수정 · 기록 삭제로도 이어짐)
