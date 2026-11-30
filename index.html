@@ -337,14 +337,18 @@ const APPR = ["복강경", "개복", "로봇", "기타"];
 // 2) RPG 규칙: 수술 하나당 얻는 XP
 function calcXP(s, isNewType){
   let xp = 10 + s.diff * 5;                 // 기본 + 난이도
-  xp += Math.floor((s.min || 0) / 30) * 2;  // 30분마다 +2
   if (isNewType) xp += 15;                  // 새로운 종류 보너스
   if (s.memo && s.memo.trim().length >= 10) xp += 5; // 메모 보너스
   return xp;
 }
-const TITLES = ["신규 견습생","수술실 새싹","든든한 보조","믿음직한 손","수술방 에이스","베테랑","수술실의 전설"];
-function levelOf(xp){ return Math.floor(Math.sqrt(xp / 25)) + 1; }
-function xpFor(level){ return (level - 1) * (level - 1) * 25; }
+// 레벨 n까지 누적 (n-1)² × 36 XP. 한 달 30건 기준 약 3년에 LV 30
+const TITLES = [[1, "신규 견습생"], [4, "수술실 새싹"], [7, "든든한 보조"], [10, "셋업 마스터"], [13, "믿음직한 손"],
+  [16, "집도의의 오른손"], [19, "수술방 에이스"], [22, "프리셉터"], [25, "베테랑"], [30, "수술실의 전설"]];
+function titleOf(lv){ return TITLES.filter(([n]) => lv >= n).pop()[1]; }
+function levelOf(xp){ return Math.floor(Math.sqrt(xp / 36)) + 1; }
+function xpFor(level){ return (level - 1) * (level - 1) * 36; }
+// 계산 방식이 바뀌었을 수 있으니 켤 때마다 지난 기록 XP를 다시 계산
+{ const old = logs.map(l => l.xp).join(); recalcXP(); if (logs.map(l => l.xp).join() !== old) store(logs); }
 
 // 3) 화면 그리기
 const $ = id => document.getElementById(id);
@@ -363,7 +367,7 @@ function render(){
   const xp = logs.reduce((a,l)=>a+l.xp,0), lv = levelOf(xp);
   const lo = xpFor(lv), hi = xpFor(lv + 1);
   $("lv").textContent = lv;
-  $("title").textContent = TITLES[Math.min(lv - 1, TITLES.length - 1)];
+  $("title").textContent = titleOf(lv);
   $("xpbar").style.width = ((xp - lo) / (hi - lo) * 100) + "%";
   $("xptext").textContent = `${xp} XP · 다음 레벨까지 ${hi - xp} XP`;
   $("sCount").textContent = logs.length;
