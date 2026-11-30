@@ -48,7 +48,6 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 #fb li{margin-bottom:6px}
 #addType,#addSub,#addDept,#addDoc{margin-top:0;width:auto;flex:none;padding:9px 16px}
 #newDept,#subDept{width:auto;flex:none}
-.dsel,.ssel{width:auto;padding:2px 4px;font-size:12px;margin:4px 6px 0 0}
 .x{cursor:pointer;margin-left:4px;padding:4px 6px;color:var(--sub)}
 .dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .dbtn{margin:0;padding:10px 4px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:14px}
@@ -161,23 +160,18 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 
 <div class="card">
   <h2>🗂️ 내 수술 목록</h2>
-  <div class="dh" style="margin-top:0">과 추가</div>
-  <div class="row" style="margin-bottom:6px"><input id="newDeptName" placeholder="과 추가 (예: VS)"><button id="addDept">과 추가</button></div>
-  <div id="deptChips" style="margin-bottom:10px"></div>
-  <div class="dh" style="margin-top:6px">🏷️ 분과 관리</div>
-  <div class="row"><select id="subDept"></select><input id="newSub" placeholder="분과 추가 (예: 간담췌)"><button id="addSub">추가</button></div>
-  <div id="subToggle" class="dh" style="cursor:pointer;margin:8px 0 4px"></div>
-  <div id="subList" style="margin:0 0 10px" hidden></div>
-  <div class="dh" style="margin-top:6px">수술명 추가</div>
+  <details class="fold" id="deptFold" style="margin:0 0 10px">
+    <summary><span class="ft">⚙️ 과 · 분과 관리</span></summary>
+    <div class="dh" style="margin-top:0">과 추가</div>
+    <div class="row" style="margin-bottom:6px"><input id="newDeptName" placeholder="과 추가 (예: VS)"><button id="addDept">과 추가</button></div>
+    <div id="deptChips" style="margin-bottom:10px"></div>
+    <div class="dh" style="margin-top:6px">🏷️ 분과 관리</div>
+    <div class="row"><select id="subDept"></select><input id="newSub" placeholder="분과 추가 (예: 간담췌)"><button id="addSub">추가</button></div>
+    <div id="subToggle" class="dh" style="cursor:pointer;margin:8px 0 4px"></div>
+    <div id="subList" hidden></div>
+  </details>
   <div class="row"><input id="newType" placeholder="수술명 추가 (예: 복강경 담낭절제술)"><select id="newDept"></select><button id="addType">추가</button></div>
   <div id="typeList" style="margin-top:8px"></div>
-</div>
-
-<div class="card">
-  <h2>🔪 수술 방식</h2>
-  <div class="row"><input id="newAppr" placeholder="수술 방식 추가 (예: 내시경)"><button id="addAppr">추가</button></div>
-  <div id="apprList" style="margin-top:8px"></div>
-  <p class="sub" style="margin:6px 0 0">☰를 끌어서 순서를 바꿔요. 이 순서대로 기록 화면에 나와요.</p>
 </div>
 
 <div class="card">
@@ -185,6 +179,13 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
   <div class="row"><select id="docDept"></select><select id="docSub"></select></div>
   <div class="row" style="margin-top:6px"><input id="newDoc" placeholder="집도의 이름"><button id="addDoc">추가</button></div>
   <div id="docList" style="margin-top:8px"></div>
+</div>
+
+<div class="card">
+  <h2>🔪 수술 방식</h2>
+  <div class="row"><input id="newAppr" placeholder="수술 방식 추가 (예: 내시경)"><button id="addAppr">추가</button></div>
+  <div id="apprList" style="margin-top:8px"></div>
+  <p class="sub" style="margin:6px 0 0">☰를 끌어서 순서를 바꿔요. 이 순서대로 기록 화면에 나와요.</p>
 </div>
 
 <div class="card nag" id="bkNag" style="display:none">
@@ -671,9 +672,8 @@ function renderTypes(){
   if (types.includes(prev)) sel.value = prev;
   const row = i => {
     const t = types[i], n = logs.filter(l => l.name === t).length;
-    const opts = DEPTS.map(d => `<option${d === deptFor(t) ? " selected" : ""}>${d}</option>`).join("");
-    const sopts = "<option value=''>분과 없음</option>" + (subs[deptFor(t)] || []).map(s => `<option${s === subFor(t) ? " selected" : ""}>${esc(s)}</option>`).join("");
-    return `<div class="item"><button class="del" data-i="${i}">삭제</button><button class="ed" data-i="${i}">수정</button><span class="grip" data-i="${i}">☰</span>${esc(t)} <span class="tag">${n}회</span><div style="margin-top:4px">${apprTags(t)}</div><div><select class="dsel" data-i="${i}">${opts}</select><select class="ssel" data-i="${i}">${sopts}</select></div></div>`;
+    const sb = subFor(t), ap = apprTags(t);
+    return `<div class="item"><button class="ed" data-i="${i}">수정</button><span class="grip" data-i="${i}">☰</span>${esc(t)} <span class="tag">${n}회</span>${sb && selSub === "all" ? `<span class="tag">${esc(sb)}</span>` : ""}${ap ? `<div style="margin-top:4px">${ap}</div>` : ""}</div>`;
   };
   const withItems = DEPTS.filter(d => types.some(t => deptFor(t) === d));
   if (!withItems.includes(selDept)) selDept = withItems[0] || null;
@@ -708,28 +708,31 @@ $("addType").onclick = () => {
   $("newType").value = "";
   render();
 };
-$("typeList").onclick = async e => {
-  if (e.target.classList.contains("del") && await ask("목록에서 삭제할까요? (지난 기록은 그대로 남아요)")) {
-    types.splice(+e.target.dataset.i, 1); storeTypes(); render();
-  }
-};
-
-$("typeList").onchange = e => {
-  if (e.target.classList.contains("dsel")) {
-    const t = types[+e.target.dataset.i];
-    deptOf[t] = e.target.value; delete subOf[t]; storeDepts(); storeSubs();
-    selDept = e.target.value; selSub = "all"; render();
-  }
-};
-
-$("typeList").addEventListener("change", e => {
-  if (e.target.classList.contains("ssel")) {
-    const t = types[+e.target.dataset.i];
-    if (e.target.value) subOf[t] = e.target.value; else delete subOf[t];
-    if (selSub !== "all") selSub = e.target.value;
-    storeSubs(); render();
-  }
-});
+// 수술·집도의 수정 창: 이름 · 과 · 분과를 한 번에 바꾸고, 삭제도 여기서
+function openItemEdit({ title, label, name, dept, sub, onSave, delMsg, onDel }){
+  const box = $("editbox");
+  box.innerHTML = `<div class="panel"><h2>${title}</h2>
+    <label>${label}</label><input id="ieName">
+    <div class="row"><div><label>과</label><select id="ieDept">${DEPTS.map(d => `<option${d === dept ? " selected" : ""}>${h(d)}</option>`).join("")}</select></div>
+      <div><label>분과</label><select id="ieSub"></select></div></div>
+    <div class="row"><button id="eNo">취소</button><button id="eYes">저장</button></div>
+    <button id="ieDel" style="background:none;color:#ef4444;border:1px solid var(--line);margin-top:14px">삭제</button></div>`;
+  $("ieName").value = name;
+  const fillSub = cur => {
+    $("ieSub").innerHTML = "<option value=''>분과 없음</option>" + (subs[$("ieDept").value] || []).map(s => `<option${s === cur ? " selected" : ""}>${h(s)}</option>`).join("");
+  };
+  fillSub(sub);
+  $("ieDept").onchange = () => fillSub("");
+  box.style.display = "block";
+  const close = () => { box.style.display = "none"; };
+  $("eNo").onclick = close;
+  $("eYes").onclick = () => {
+    const n = $("ieName").value.trim();
+    if (!n) { say(`${label}을 입력해 주세요`); return; }
+    if (onSave(n, $("ieDept").value, $("ieSub").value) !== false) { close(); render(); }
+  };
+  $("ieDel").onclick = async () => { close(); if (await ask(delMsg)) { onDel(); render(); } };
+}
 
 // 분과 목록 그리기 + 추가/삭제
 function renderSubs(){
@@ -804,9 +807,7 @@ function renderDocs(){
   if (docs.some(o => o.name === prev)) sel.value = prev;
   const row = i => {
     const o = docs[i], n = logs.filter(l => l.doc === o.name).length;
-    const dopts = DEPTS.map(d => `<option${d === docDept(o) ? " selected" : ""}>${h(d)}</option>`).join("");
-    const sopts = "<option value=''>분과 없음</option>" + (subs[docDept(o)] || []).map(s => `<option${s === docSub(o) ? " selected" : ""}>${h(s)}</option>`).join("");
-    return `<div class="item"><button class="del" data-i="${i}">삭제</button>${h(o.name)} <span class="tag">${n}회</span><div><select class="dsel" data-i="${i}">${dopts}</select><select class="ssel" data-i="${i}">${sopts}</select></div></div>`;
+    return `<div class="item"><button class="ed" data-i="${i}">수정</button>${h(o.name)} <span class="tag">${n}회</span>${docSub(o) && docSelSub === "all" ? `<span class="tag">${h(docSub(o))}</span>` : ""}</div>`;
   };
   const withItems = DEPTS.filter(d => docs.some(o => docDept(o) === d));
   if (!withItems.includes(docSelDept)) docSelDept = withItems[0] || null;
@@ -832,18 +833,23 @@ $("addDoc").onclick = () => {
   docSelDept = $("docDept").value; docSelSub = $("docSub").value;
   $("newDoc").value = ""; render();
 };
-$("docList").onclick = async e => {
-  if (e.target.classList.contains("del") && await ask("이 집도의를 목록에서 삭제할까요? (지난 기록은 그대로 남아요)")) {
-    docs.splice(+e.target.dataset.i, 1); storeDocs(); render();
-  }
-};
-$("docList").addEventListener("change", e => {
-  const o = docs[+e.target.dataset.i];
-  if (!o) return;
-  if (e.target.classList.contains("dsel")) { o.dept = e.target.value; o.sub = ""; docSelDept = o.dept; docSelSub = ""; }
-  else if (e.target.classList.contains("ssel")) { o.sub = e.target.value; if (docSelSub !== null && docSelSub !== "all") docSelSub = o.sub; }
-  else return;
-  storeDocs(); render();
+// 집도의 수정: 이름을 바꾸면 지난 기록 · 노트 · 선호 도구도 함께 옮김
+$("docList").addEventListener("click", e => {
+  if (!e.target.classList.contains("ed")) return;
+  const i = +e.target.dataset.i, o = docs[i], old = o.name;
+  openItemEdit({ title: "집도의 수정", label: "집도의 이름", name: old, dept: docDept(o), sub: docSub(o),
+    delMsg: "이 집도의를 목록에서 삭제할까요? (지난 기록은 그대로 남아요)",
+    onDel: () => { docs.splice(i, 1); storeDocs(); },
+    onSave: (name, d, sb) => {
+      if (name !== old && docs.some(x => x.name === name)) { alert("이미 있는 집도의예요"); return false; }
+      if (name !== old) {
+        logs.forEach(l => { if (l.doc === old) l.doc = name; }); store(logs);
+        const end = "|" + old, mv = obj => Object.keys(obj).forEach(k => { if (k.endsWith(end)) { obj[k.slice(0, -old.length) + name] = obj[k]; delete obj[k]; } });
+        mv(prefNotes); storePrefs(); mv(tools); storeTools();
+      }
+      o.name = name; o.dept = d; o.sub = sb; storeDocs();
+      if (d !== docSelDept) { docSelDept = d; docSelSub = sb; } else if (docSelSub !== null && docSelSub !== "all") docSelSub = sb;
+    } });
 });
 
 // 수술 방식 선택 메뉴
@@ -930,24 +936,29 @@ function askText(msg, init){
   });
 }
 
-// 수술명 수정: 목록과 지난 기록의 이름을 함께 바꿈
-$("typeList").addEventListener("click", async e => {
+// 수술 수정: 이름을 바꾸면 지난 기록 · 노트 · 선호 도구도 함께 옮김
+$("typeList").addEventListener("click", e => {
   if (!e.target.classList.contains("ed")) return;
   const i = +e.target.dataset.i, old = types[i];
-  const nv = await askText("수술명을 수정해요 (지난 기록도 함께 바뀌어요)", old);
-  if (nv === null) return;
-  const name = nv.trim();
-  if (!name || name === old) return;
-  if (types.includes(name)) { alert("이미 있는 수술명이에요"); return; }
-  types[i] = name; storeTypes();
-  logs.forEach(l => { if (l.name === old) l.name = name; }); store(logs);
-  if (deptOf[old] !== undefined) { deptOf[name] = deptOf[old]; delete deptOf[old]; storeDepts(); }
-  if (subOf[old] !== undefined) { subOf[name] = subOf[old]; delete subOf[old]; storeSubs(); }
-  Object.keys(prefNotes).forEach(k => { if (k.startsWith(old + "|")) { prefNotes[name + k.slice(old.length)] = prefNotes[k]; delete prefNotes[k]; } });
-  storePrefs();
-  Object.keys(tools).forEach(k => { if (k.startsWith(old + "|")) { tools[name + k.slice(old.length)] = tools[k]; delete tools[k]; } });
-  storeTools();
-  render();
+  openItemEdit({ title: "수술 수정", label: "수술명", name: old, dept: deptFor(old), sub: subFor(old),
+    delMsg: "목록에서 삭제할까요? (지난 기록은 그대로 남아요)",
+    onDel: () => { types.splice(i, 1); storeTypes(); },
+    onSave: (name, d, sb) => {
+      if (name !== old && types.includes(name)) { alert("이미 있는 수술명이에요"); return false; }
+      if (name !== old) {
+        types[i] = name; storeTypes();
+        logs.forEach(l => { if (l.name === old) l.name = name; }); store(logs);
+        delete deptOf[old]; delete subOf[old];
+        Object.keys(prefNotes).forEach(k => { if (k.startsWith(old + "|")) { prefNotes[name + k.slice(old.length)] = prefNotes[k]; delete prefNotes[k]; } });
+        storePrefs();
+        Object.keys(tools).forEach(k => { if (k.startsWith(old + "|")) { tools[name + k.slice(old.length)] = tools[k]; delete tools[k]; } });
+        storeTools();
+      }
+      deptOf[name] = d; storeDepts();
+      if (sb) subOf[name] = sb; else delete subOf[name];
+      storeSubs();
+      if (d !== selDept) { selDept = d; selSub = "all"; } else if (selSub !== "all") selSub = sb;
+    } });
 });
 
 // 수술 목록 대시보드: 과 버튼 / 분과 필터를 누르면 해당 수술만 보여 줍니다
