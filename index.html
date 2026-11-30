@@ -10,12 +10,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="생존일기">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6fb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12151c">
 <title>수술실 생존일기</title>
 <style>
-:root{--bg:#f4f6fb;--card:#fff;--text:#1d2433;--sub:#6b7488;--main:#4f46e5;--line:#e3e7f0;--ok:#16a34a;
+:root{--on:#fff;--bg:#f4f6fb;--card:#fff;--text:#1d2433;--sub:#6b7488;--main:#4f46e5;--line:#e3e7f0;--ok:#16a34a;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1c212d;--text:#e8ebf3;--sub:#9aa3b8;--main:#818cf8;--line:#2b3244;color-scheme:dark}}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1c212d;--text:#e8ebf3;--sub:#9aa3b8;--main:#818cf8;--line:#2b3244;--on:#12151c;color-scheme:dark}}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.5}
@@ -25,7 +26,7 @@ main{max-width:520px;margin:0 auto;padding:14px}
 .nag button{margin-top:10px}
 h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:0 0 10px}
 .hero{display:flex;gap:12px;align-items:center}
-.lv{width:64px;height:64px;border-radius:50%;background:var(--main);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;flex:none}
+.lv{width:64px;height:64px;border-radius:50%;background:var(--main);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;flex:none}
 .lv small{font-size:10px;font-weight:400}.lv b{font-size:22px;line-height:1}
 .bar{position:relative;height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 2px}
 .bar .tick{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--card);opacity:.9}
@@ -36,7 +37,7 @@ input,select,textarea,button{width:100%;font:inherit;padding:9px;border:1px soli
 /* iOS Safari: 날짜 칸이 자체 최소 너비 때문에 width:100%를 무시하고 카드 밖으로 나가는 문제 */
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:calc(1.2em + 20px);text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
-button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14px}
+button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-top:14px}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
 .stats b{font-size:20px;display:block}
@@ -51,16 +52,16 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 .x{cursor:pointer;margin-left:4px;padding:4px 6px;color:var(--sub)}
 .dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .dbtn{margin:0;padding:10px 4px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:14px}
-.dbtn.on{background:var(--main);color:#fff;border-color:var(--main)}
+.dbtn.on{background:var(--main);color:var(--on);border-color:var(--main)}
 .dbtn span{font-size:11px;opacity:.7}
 .sbtn,.srt{width:auto;margin:0 6px 6px 0;padding:4px 10px;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:14px}
-.sbtn.on,.srt.on{background:var(--main);color:#fff;border-color:var(--main)}
+.sbtn.on,.srt.on{background:var(--main);color:var(--on);border-color:var(--main)}
 .grip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;margin-right:6px;padding:4px 6px 4px 0;font-size:16px;color:var(--sub)}
 .item.drag{opacity:.45}
 .item.over{outline:2px dashed var(--main);outline-offset:-2px}
 .ngrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px}
 .nbtn{margin:0;padding:8px 8px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:13px;text-align:left}
-.nbtn.on{background:var(--main);color:#fff;border-color:var(--main)}
+.nbtn.on{background:var(--main);color:var(--on);border-color:var(--main)}
 .nbtn span{font-size:11px;opacity:.7}
 .dcard{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
 .dtitle{font-weight:700;margin-bottom:4px}
@@ -103,7 +104,7 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tabs>*{flex:1}
 .tabbtn{margin:0;padding:9px 4px;background:var(--card);color:var(--sub);border:1px solid var(--line);font-size:13px}
-.tabbtn.on{background:var(--main);color:#fff;border-color:var(--main)}
+.tabbtn.on{background:var(--main);color:var(--on);border-color:var(--main)}
 .tabs{overflow-x:auto}
 .tabs>*{flex:1 0 auto}
 .tabbtn{width:auto;white-space:nowrap;padding:9px 10px}
@@ -117,7 +118,7 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 .tgrp{border-top:1px solid var(--line)}
 .tghead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 2px;font-weight:700;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
 .trow{display:flex;align-items:center;gap:8px;padding:9px 2px 9px 14px;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
-.trow .bx{width:22px;height:22px;border:2px solid var(--sub);border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
+.trow .bx{width:22px;height:22px;border:2px solid var(--sub);border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--on);font-size:14px;font-weight:700}
 .trow.on .bx{background:var(--main);border-color:var(--main)}
 .trow .tn{flex:1;word-break:break-word}
 .trow .tag,.tline .tag{font-size:10px;margin:0 0 0 4px}
@@ -131,7 +132,7 @@ button{background:var(--main);color:#fff;border:0;font-weight:700;margin-top:14p
 .tline{display:flex;align-items:center;gap:4px;font-size:14px;padding:1px 0}
 .tline .tn{flex:1;min-width:0;word-break:break-word}
 .tline .tag{margin-right:0}
-#toast{z-index:50;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;display:none}
+#toast{z-index:50;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:var(--on);padding:10px 16px;border-radius:20px;font-size:14px;display:none}
 </style>
 </head>
 <body>
@@ -1456,7 +1457,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     const bar = document.createElement("button");
     bar.id = "updateBar";
     bar.textContent = "🔄 새 버전이 있어요. 입력을 마친 뒤 눌러서 새로고침";
-    bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;padding:12px;border:0;border-radius:12px;background:#333;color:#fff;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+    bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;padding:12px;border:0;border-radius:12px;background:var(--text);color:var(--bg);font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25)";
     bar.onclick = () => { reloaded = true; location.reload(); };
     document.body.appendChild(bar);
   });
