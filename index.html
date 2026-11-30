@@ -174,6 +174,13 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 </div>
 
 <div class="card">
+  <h2>🔪 수술 방식</h2>
+  <div class="row"><input id="newAppr" placeholder="수술 방식 추가 (예: 내시경)"><button id="addAppr">추가</button></div>
+  <div id="apprList" style="margin-top:8px"></div>
+  <p class="sub" style="margin:6px 0 0">☰를 끌어서 순서를 바꿔요. 이 순서대로 기록 화면에 나와요.</p>
+</div>
+
+<div class="card">
   <h2>🩺 집도의 목록</h2>
   <div class="row"><select id="docDept"></select><select id="docSub"></select></div>
   <div class="row" style="margin-top:6px"><input id="newDoc" placeholder="집도의 이름"><button id="addDoc">추가</button></div>
@@ -337,8 +344,10 @@ function storeDocs(){ try{ localStorage.setItem(DOCKEY, JSON.stringify(docs)); }
 function docDept(o){ return DEPTS.includes(o.dept) ? o.dept : "ETC"; }
 function docSub(o){ return (o.sub && (subs[docDept(o)] || []).includes(o.sub)) ? o.sub : ""; }
 
-// 수술 방식 항목
-const APPR = ["복강경", "개복", "로봇", "기타"];
+// 수술 방식 항목: 분과/집도의 탭에서 추가·수정·삭제·순서 바꾸기 (백업 대상)
+const AKEY = "surgeryApprs", DEF_APPR = ["복강경", "개복", "로봇", "기타"];
+let APPR = (() => { try{ const a = JSON.parse(localStorage.getItem(AKEY)); if (Array.isArray(a) && a.length) return a; }catch(e){} return [...DEF_APPR]; })();
+function storeAppr(){ try{ localStorage.setItem(AKEY, JSON.stringify(APPR)); }catch(e){} }
 
 // 2) RPG 규칙: 수술 하나당 얻는 XP
 function calcXP(s, isNewType){
@@ -398,6 +407,7 @@ function render(){
   renderPreview();
   renderLib();
   renderNag();
+  renderAppr();
 }
 
 // 기록 폼 미리보기: 수술명 + 집도의를 고르면 그 조합의 "이 수술 노트"를 보여 줌
@@ -840,9 +850,72 @@ $("docList").addEventListener("change", e => {
 function fillAppr(){
   const el = $("appr"), v = el.value;
   const list = APPR;
-  el.innerHTML = "<option value=''>선택 안 함</option>" + list.map(a => `<option>${a}</option>`).join("");
+  el.innerHTML = "<option value=''>선택 안 함</option>" + list.map(a => `<option>${h(a)}</option>`).join("");
   if (list.includes(v)) el.value = v;
 }
+
+// 수술 방식 관리: 이름을 바꾸면 지난 기록도 함께 바뀜. 지워도 지난 기록은 그대로 둠
+function renderAppr(){
+  $("apprList").innerHTML = APPR.map((a, i) => `<div class="item"><button class="del" data-ai="${i}">삭제</button><button class="ed" data-ai="${i}">수정</button><span class="grip" data-ai="${i}">☰</span>${h(a)} <span class="tag">${logs.filter(l => l.appr === a).length}회</span></div>`).join("");
+}
+$("addAppr").onclick = () => {
+  const a = $("newAppr").value.trim();
+  if (!a) return;
+  if (APPR.includes(a)) { alert("이미 있는 수술 방식이에요"); return; }
+  APPR.push(a); storeAppr();
+  $("newAppr").value = "";
+  render();
+};
+$("apprList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-ai]");
+  if (!b) return;
+  const i = +b.dataset.ai, old = APPR[i];
+  if (b.classList.contains("ed")) {
+    const nv = await askText("수술 방식 이름을 수정해요 (지난 기록도 함께 바뀌어요)", old);
+    if (nv === null) return;
+    const a = nv.trim();
+    if (!a || a === old) return;
+    if (APPR.includes(a)) { alert("이미 있는 수술 방식이에요"); return; }
+    APPR[i] = a; storeAppr();
+    logs.forEach(l => { if (l.appr === old) l.appr = a; }); store(logs);
+    render();
+  } else {
+    if (APPR.length === 1) { alert("수술 방식은 하나 이상 있어야 해요"); return; }
+    const n = logs.filter(l => l.appr === old).length;
+    if (!await ask(`"${h(old)}"을(를) 목록에서 지울까요?` + (n ? ` 이 방식으로 적은 기록 ${n}건은 그대로 남아요.` : ""))) return;
+    APPR.splice(i, 1); storeAppr();
+    render();
+  }
+});
+let aDrag = null;
+$("apprList").addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip");
+  if (!g) return;
+  e.preventDefault();
+  aDrag = { i: +g.dataset.ai, el: g.closest(".item"), over: null };
+  aDrag.el.classList.add("drag");
+  try{ g.setPointerCapture(e.pointerId); }catch(err){}
+});
+$("apprList").addEventListener("pointermove", e => {
+  if (!aDrag) return;
+  const t = document.elementFromPoint(e.clientX, e.clientY);
+  const it = t && t.closest("#apprList .item");
+  if (aDrag.over && aDrag.over !== it) aDrag.over.classList.remove("over");
+  aDrag.over = (it && it !== aDrag.el) ? it : null;
+  if (aDrag.over) aDrag.over.classList.add("over");
+});
+function endApprDrag(drop){
+  if (!aDrag) return;
+  const d = aDrag; aDrag = null;
+  d.el.classList.remove("drag");
+  if (d.over) d.over.classList.remove("over");
+  if (!drop || !d.over) return;
+  APPR.splice(+d.over.querySelector(".grip").dataset.ai, 0, APPR.splice(d.i, 1)[0]);
+  storeAppr();
+  render();
+}
+$("apprList").addEventListener("pointerup", () => endApprDrag(true));
+$("apprList").addEventListener("pointercancel", () => endApprDrag(false));
 
 // 글자를 입력받는 화면 안 창 (취소하면 null)
 function askText(msg, init){
@@ -895,7 +968,7 @@ $("docList").addEventListener("click", e => {
 const TABS = [["main", "🏠 홈"], ["stat", "📊 통계"], ["dash", "📚 수술별"], ["sub", "🏷️분과/🩺집도의"], ["set", "⚙️ 설정"]];
 document.querySelectorAll("main > .card").forEach(c => {
   if (c.classList.contains("hero")) return;
-  c.dataset.tab = c.contains($("list")) ? "dash" : (c.contains($("backupBox")) || c.contains($("setBox")) || c.contains($("libBox"))) ? "set" : (c.contains($("subList")) || c.contains($("typeList"))) ? "sub" : c.contains($("docList")) ? "sub" : (c.classList.contains("stats") || c.contains($("recentBox")) || c.contains($("skillBox"))) ? "stat" : "main";
+  c.dataset.tab = c.contains($("list")) ? "dash" : (c.contains($("backupBox")) || c.contains($("setBox")) || c.contains($("libBox"))) ? "set" : (c.contains($("subList")) || c.contains($("typeList"))) ? "sub" : (c.contains($("docList")) || c.contains($("apprList"))) ? "sub" : (c.classList.contains("stats") || c.contains($("recentBox")) || c.contains($("skillBox"))) ? "stat" : "main";
 });
 const tabBar = document.createElement("div");
 tabBar.className = "tabs";
@@ -963,7 +1036,7 @@ function openEdit(id){
   box.innerHTML = `<div class="panel"><h2>기록 수정</h2>
     <label>날짜</label><input type="date" id="eDate">
     <div class="row"><div><label>수술명</label><select id="eName">${opts(names, l.name)}</select></div>
-      <div><label>수술 방식</label><select id="eAppr">${optsE(APPR, l.appr)}</select></div></div>
+      <div><label>수술 방식</label><select id="eAppr">${optsE(l.appr && !APPR.includes(l.appr) ? [...APPR, l.appr] : APPR, l.appr)}</select></div></div>
     <div class="row"><div><label>집도의</label><select id="eDoc">${optsE(docNames, l.doc)}</select></div>
       <div><label>내 역할</label><select id="eRole">${opts(["소독간호사", "순회간호사"], l.role)}</select></div></div>
     <div class="row"><div><label>난이도 (1~5)</label><select id="eDiff">${opts(["1","2","3","4","5"], String(l.diff))}</select></div>
@@ -1111,7 +1184,7 @@ $("who").onclick = () => openProfile(false);
 if (!profile) openProfile(true);
 
 // 백업 / 복원: 앱의 모든 저장 데이터를 JSON 한 덩어리로 내보내고 되살림
-const BKEYS = ["surgeryTools", "surgeryToolLib", "surgeryLog", "surgeryTypes", "surgeryCustomDepts", "surgeryDepts", "surgerySubs", "surgerySubOf", "surgerySurgeons", "surgerySort", "surgeryProfile", "surgeryPrefNotes", "surgerySettings"];
+const BKEYS = ["surgeryApprs", "surgeryTools", "surgeryToolLib", "surgeryLog", "surgeryTypes", "surgeryCustomDepts", "surgeryDepts", "surgerySubs", "surgerySubOf", "surgerySurgeons", "surgerySort", "surgeryProfile", "surgeryPrefNotes", "surgerySettings"];
 function makeBackup(){
   const data = {};
   BKEYS.forEach(k => { try{ const v = localStorage.getItem(k); if (v !== null) data[k] = v; }catch(e){} });
@@ -1263,7 +1336,7 @@ $("newSurg").onclick = openNewSurg;
 function apprTags(name){
   const c = {};
   logs.forEach(l => { if (l.name === name && l.appr) c[l.appr] = (c[l.appr] || 0) + 1; });
-  return ["로봇", "복강경", "개복", "기타"].filter(a => c[a]).map(a => `<span class="tag">${a} ${c[a]}</span>`).join("");
+  return [...APPR, ...Object.keys(c).filter(a => !APPR.includes(a))].filter(a => c[a]).map(a => `<span class="tag">${h(a)} ${c[a]}</span>`).join("");
 }
 
 $("subToggle").onclick = () => { subOpen = !subOpen; renderSubs(); };
