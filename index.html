@@ -440,15 +440,44 @@ function renderFormTools(){
   $("ftSum").textContent = show.length ? `${sel.length}개 체크` : "";
   const rows = groupIds(show).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => { const on = sel.includes(id); return `<div class="trow${on ? " on" : ""}" data-ft="${h(id)}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(tname(id))}</span>${toolTags(findTool(id))}</div>`; }).join("")).join("");
   $("ftBody").innerHTML = (show.length ? rows : '<p class="sub" style="margin:0 0 6px">아직 선호 도구가 없어요</p>')
-    + `<div style="margin-top:6px">${pref.length ? "" : '<button class="srt" data-fa="pref">추가하기</button>'}<button class="srt" data-fa="add">+ 도구 추가</button>${pref.length ? '<button class="srt" data-fa="pref">선호 도구 수정</button>' : ""}</div>`;
+    + `<div style="margin-top:6px">${!pref.length && otherPrefs(n, d).length ? `<button class="srt" data-fa="imp">${h(d)} 다른 수술 도구 불러오기</button>` : ""}${pref.length ? "" : '<button class="srt" data-fa="pref">추가하기</button>'}<button class="srt" data-fa="add">+ 도구 추가</button>${pref.length ? '<button class="srt" data-fa="pref">선호 도구 수정</button>' : ""}</div>`;
   box.hidden = false;
 }
 $("ftBody").addEventListener("click", e => {
   const r = e.target.closest("[data-ft]"), b = e.target.closest("[data-fa]");
   if (r) { const id = r.dataset.ft, cur = formTools().filter(x => x !== id); if (!formTools().includes(id)) cur.push(id); setFormTools(cur); renderFormTools(); }
   else if (b && b.dataset.fa === "pref") openTools(fKey);
+  else if (b && b.dataset.fa === "imp") openImport();
   else if (b) openPicker({ title: "🧰 이번 수술 도구", sub: fKey.replace("|", " · "), sub: fKey.slice(fKey.lastIndexOf("|") + 1) + " · " + fKey.slice(0, fKey.lastIndexOf("|")), get: formTools, put: setFormTools });
 });
+// 같은 집도의가 다른 수술에 정해 둔 선호 도구 (같은 분과 먼저, 그다음 도구 많은 순)
+function otherPrefs(n, d){
+  return Object.keys(tools).filter(k => { const c = k.lastIndexOf("|"); return k.slice(c + 1) === d && k.slice(0, c) !== n && toolsOf(k).length; })
+    .sort((a, b) => {
+      const sa = deptFor(a.slice(0, a.lastIndexOf("|"))) === deptFor(n), sb = deptFor(b.slice(0, b.lastIndexOf("|"))) === deptFor(n);
+      return (sb - sa) || (toolsOf(b).length - toolsOf(a).length);
+    });
+}
+// 고른 수술의 선호 도구를 이 조합의 선호 도구로 복사 → 이번 기록에도 체크됨
+function openImport(){
+  const cut = fKey.lastIndexOf("|"), n = fKey.slice(0, cut), d = fKey.slice(cut + 1), box = $("editbox");
+  box.innerHTML = `<div class="panel"><h2>🧰 다른 수술 도구 불러오기</h2>
+    <div class="sub">${h(d)}의 다른 수술 선호 도구를 ${h(n)}에 가져와요</div>
+    <div style="margin-top:8px">${otherPrefs(n, d).map(k => `<button class="srt" data-imp="${h(k)}" style="display:block;width:100%;text-align:left;margin:0 0 6px">${h(k.slice(0, k.lastIndexOf("|")))} <span class="sub">· ${deptFor(k.slice(0, k.lastIndexOf("|")))} · 도구 ${toolsOf(k).length}개</span></button>`).join("")}</div>
+    <button id="eNo">취소</button></div>`;
+  box.style.display = "block";
+  box.querySelector(".panel").onclick = e => {
+    if (e.target.id === "eNo") { box.style.display = "none"; return; }
+    const b = e.target.closest("[data-imp]");
+    if (!b) return;
+    const add = toolsOf(b.dataset.imp).slice();
+    tools[fKey] = add; storeTools();
+    if (fDirty) fTools = [...fTools, ...add.filter(x => !fTools.includes(x))];
+    box.style.display = "none";
+    say(`${add.length}개를 불러왔어요`);
+    render();
+  };
+}
 $("name").addEventListener("change", renderFormTools);
 $("doc").addEventListener("change", renderFormTools);
 $("name").addEventListener("change", renderPreview);
