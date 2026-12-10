@@ -209,6 +209,10 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
     <summary><span class="ft">📌 이 수술 노트</span><span class="fv" id="prevSum"></span></summary>
     <div id="prevBody"></div>
   </details>
+  <details class="fold" id="ftFold" open hidden>
+    <summary><span class="ft">🧰 이번 수술 도구</span><span class="fv" id="ftSum"></span></summary>
+    <div id="ftBody"></div>
+  </details>
   <div class="row">
     <div><label>난이도 (1~5)</label><select id="diff"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
     <div><label>내 만족도 (1~5)</label><select id="self"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
@@ -406,6 +410,7 @@ function render(){
   renderRecent();
   renderSkill();
   renderPreview();
+  renderFormTools();
   renderLib();
   renderNag();
   renderAppr();
@@ -420,6 +425,32 @@ function renderPreview(){
   $("prevBody").innerHTML = `<div class="pref"><div><div class="pb">${note.trim() ? h(note) : '<span class="sub">아직 노트가 없어요</span>'}</div></div><button class="ed" data-pk="${h(key)}">${note.trim() ? "수정" : "노트 적기"}</button></div>`;
   box.hidden = false;
 }
+// 기록 폼 "🧰 이번 수술 도구": 그 조합의 선호 도구가 모두 체크된 채로 채워짐
+// 손대기 전(fDirty=false)에는 선호 도구를 그대로 따라가고, 체크를 바꾸면 이번 기록에만 남음
+let fKey = "", fTools = [], fDirty = false;
+function formTools(){ return fDirty ? fTools : toolsOf(fKey); }
+function setFormTools(a){ fTools = a; fDirty = true; }
+function renderFormTools(){
+  const n = $("name").value, d = $("doc").value, box = $("ftFold");
+  const key = n && d ? n + "|" + d : "";
+  if (key !== fKey) { fKey = key; fTools = []; fDirty = false; }
+  if (!key) { box.hidden = true; return; }
+  const sel = formTools(), pref = toolsOf(key);
+  const show = [...pref, ...sel.filter(x => !pref.includes(x))];
+  $("ftSum").textContent = show.length ? `${sel.length}개 체크` : "";
+  const rows = groupIds(show).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => { const on = sel.includes(id); return `<div class="trow${on ? " on" : ""}" data-ft="${h(id)}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(tname(id))}</span>${toolTags(findTool(id))}</div>`; }).join("")).join("");
+  $("ftBody").innerHTML = (show.length ? rows : '<p class="sub" style="margin:0 0 6px">아직 선호 도구가 없어요</p>')
+    + `<div style="margin-top:6px">${pref.length ? "" : '<button class="srt" data-fa="pref">추가하기</button>'}<button class="srt" data-fa="add">+ 도구 추가</button>${pref.length ? '<button class="srt" data-fa="pref">선호 도구 수정</button>' : ""}</div>`;
+  box.hidden = false;
+}
+$("ftBody").addEventListener("click", e => {
+  const r = e.target.closest("[data-ft]"), b = e.target.closest("[data-fa]");
+  if (r) { const id = r.dataset.ft, cur = formTools().filter(x => x !== id); if (!formTools().includes(id)) cur.push(id); setFormTools(cur); renderFormTools(); }
+  else if (b && b.dataset.fa === "pref") openTools(fKey);
+  else if (b) openPicker({ title: "🧰 이번 수술 도구", sub: fKey.replace("|", " · "), sub: fKey.slice(fKey.lastIndexOf("|") + 1) + " · " + fKey.slice(0, fKey.lastIndexOf("|")), get: formTools, put: setFormTools });
+});
+$("name").addEventListener("change", renderFormTools);
+$("doc").addEventListener("change", renderFormTools);
 $("name").addEventListener("change", renderPreview);
 $("doc").addEventListener("change", renderPreview);
 $("prevBody").addEventListener("click", e => { const k = e.target.dataset.pk; if (k) openNote(k); });
@@ -465,14 +496,26 @@ function groupIds(ids){
   if (ch) { storeTools(); storeLib(); }
 })();
 
-// 선호 도구 고르기 창: 수술별 대시보드의 "🧰 선호 도구" 카드에서 열림. 체크하면 바로 저장
-let toolKey = null, toolQ = "", toolSter = "", toolOpen = new Set();
+// 도구 고르기 창: 선호 도구(대시보드 카드 · 기록 폼)와 기록 한 건의 도구에 같이 씀. 체크하면 바로 반영
+// 대상 t = {title, sub, get(), put(목록), done()?}. stack이면 열려 있던 창(기록 수정) 위에 열었다가 완료 때 돌아감
+let toolT = null, toolStack = false, toolQ = "", toolSter = "", toolOpen = new Set();
 function openTools(key){
-  toolKey = key; toolQ = ""; toolSter = "";
-  toolOpen = new Set(toolsOf(key).map(tcatOf));
   const cut = key.lastIndexOf("|");
-  $("editbox").innerHTML = `<div class="panel" id="toolPanel"><h2>🧰 선호 도구</h2>
-    <div class="sub">${h(key.slice(cut + 1))} · ${h(key.slice(0, cut))}</div>
+  openPicker({ title: "🧰 선호 도구", sub: key.slice(cut + 1) + " · " + key.slice(0, cut), get: () => toolsOf(key), put: a => {
+    const old = toolsOf(key);
+    if (a.length) tools[key] = a; else delete tools[key];
+    storeTools();
+    // 기록 폼에서 이미 체크를 바꿨어도, 선호에 새로 넣은 도구는 이번 기록에도 체크
+    if (key === fKey && fDirty) fTools = [...fTools, ...a.filter(x => !old.includes(x) && !fTools.includes(x))];
+  } });
+}
+function openPicker(t, stack){
+  toolT = t; toolStack = !!stack; toolQ = ""; toolSter = "";
+  toolOpen = new Set(t.get().map(tcatOf));
+  const box = $("editbox");
+  if (toolStack) [...box.children].forEach(c => { c.hidden = true; });
+  const html = `<div class="panel" id="toolPanel"><h2>${h(t.title)}</h2>
+    <div class="sub">${h(t.sub)}</div>
     <input id="toolQ" placeholder="🔍 도구 검색" style="margin-top:8px">
     <div style="margin-top:8px">${["", ...STER].map(s => `<button class="sbtn${s ? "" : " on"}" data-fs="${s}">${s || "전체"}</button>`).join("")}</div>
     <div id="tlBody"></div>
@@ -484,11 +527,19 @@ function openTools(key){
       <button id="tnAdd">추가하고 체크</button>
     </details>
     <button id="toolDone">완료</button></div>`;
+  if (toolStack) box.insertAdjacentHTML("beforeend", html); else box.innerHTML = html;
   drawToolList();
-  $("editbox").style.display = "block";
+  box.style.display = "block";
+}
+function closePicker(){
+  const box = $("editbox"), t = toolT;
+  if (!toolStack) { box.style.display = "none"; return; }
+  $("toolPanel").remove();
+  [...box.children].forEach(c => { c.hidden = false; });
+  if (t.done) t.done();
 }
 function drawToolList(){
-  const sel = toolsOf(toolKey), q = toolQ.trim().toLowerCase(), filt = !!(q || toolSter);
+  const sel = toolT.get(), q = toolQ.trim().toLowerCase(), filt = !!(q || toolSter);
   const show = lib.filter(t => (!toolSter || t.ster === toolSter) && (!q || (t.cat + " " + t.name + " " + (t.room || "")).toLowerCase().includes(q)));
   const cats = libCats().filter(c => show.some(t => t.cat === c));
   let html = cats.map(c => {
@@ -502,10 +553,9 @@ function drawToolList(){
   $("tlBody").innerHTML = `<div style="margin-top:8px">${html}</div>`;
 }
 function setTool(id, on){
-  const cur = toolsOf(toolKey).filter(x => x !== id);
+  const cur = toolT.get().filter(x => x !== id);
   if (on) cur.push(id);
-  if (cur.length) tools[toolKey] = cur; else delete tools[toolKey];
-  storeTools(); drawToolList(); render();
+  toolT.put(cur); drawToolList(); render();
 }
 $("editbox").addEventListener("click", e => {
   if (!$("toolPanel")) return;
@@ -517,7 +567,7 @@ $("editbox").addEventListener("click", e => {
     if (toolOpen.has(c)) toolOpen.delete(c); else toolOpen.add(c);
     drawToolList();
   }
-  else if (t.dataset.tc !== undefined) setTool(t.dataset.tc, !toolsOf(toolKey).includes(t.dataset.tc));
+  else if (t.dataset.tc !== undefined) setTool(t.dataset.tc, !toolT.get().includes(t.dataset.tc));
   else if (t.dataset.fs !== undefined) {
     toolSter = t.dataset.fs;
     document.querySelectorAll("#toolPanel [data-fs]").forEach(b => b.classList.toggle("on", b === t));
@@ -539,7 +589,7 @@ $("editbox").addEventListener("click", e => {
     setTool(id, true);
     say("추가하고 체크했어요");
   }
-  else if (t.id === "toolDone") $("editbox").style.display = "none";
+  else if (t.id === "toolDone") closePicker();
 });
 $("editbox").addEventListener("input", e => {
   if (e.target.id === "toolQ") { toolQ = e.target.value; drawToolList(); }
@@ -649,7 +699,11 @@ function openLibEdit(id, newCat){
     }
     if (nid !== id && findTool(nid)) { alert("같은 대분류에 이미 있는 도구예요"); return; }
     t.cat = cat; t.name = name; t.ster = $("leSter").value; t.room = $("leRoom").value.trim();
-    if (nid !== id) { Object.keys(tools).forEach(k => { tools[k] = toolsOf(k).map(x => x === id ? nid : x); }); storeTools(); libOpen.add(cat); }
+    if (nid !== id) {
+      Object.keys(tools).forEach(k => { tools[k] = toolsOf(k).map(x => x === id ? nid : x); }); storeTools(); libOpen.add(cat);
+      // 지난 기록의 도구 이름도 같이 바꿈 (도구를 지울 때는 기록에서 빼지 않음)
+      if (logs.some(l => Array.isArray(l.tools) && l.tools.includes(id))) { logs.forEach(l => { if (Array.isArray(l.tools)) l.tools = l.tools.map(x => x === id ? nid : x); }); store(logs); }
+    }
     storeLib(); box.style.display = "none"; say("도구를 수정했어요"); render();
   };
   if (!isNew) $("leDel").onclick = async () => {
@@ -1052,16 +1106,31 @@ function openEdit(id){
       <div><label>내 역할</label><select id="eRole">${opts(["소독간호사", "순회간호사"], l.role)}</select></div></div>
     <div class="row"><div><label>난이도 (1~5)</label><select id="eDiff">${opts(["1","2","3","4","5"], String(l.diff))}</select></div>
       <div><label>내 만족도 (1~5)</label><select id="eSelf">${opts(["1","2","3","4","5"], String(l.self))}</select></div></div>
+    <label>🧰 이번 수술 도구</label><div id="eTools"></div>
     <label>메모</label><textarea id="eMemo" rows="3"></textarea>
     <div class="row"><button id="eNo">취소</button><button id="eYes">저장</button></div></div>`;
   $("eDate").value = l.date;
   $("eMemo").value = l.memo || "";
+  // 도구: 체크를 풀어도 창을 닫기 전까지는 줄을 남겨 다시 체크할 수 있게 함
+  let eTools = Array.isArray(l.tools) ? l.tools.slice() : [], eShow = eTools.slice();
+  const drawE = () => {
+    eShow = [...eShow, ...eTools.filter(x => !eShow.includes(x))];
+    $("eTools").innerHTML = (eShow.length ? groupIds(eShow).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => { const on = eTools.includes(id); return `<div class="trow${on ? " on" : ""}" data-et="${h(id)}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(tname(id))}</span>${toolTags(findTool(id))}</div>`; }).join("")).join("") : '<p class="sub" style="margin:0">도구 기록 없음</p>')
+      + '<button class="srt" id="eTAdd" type="button" style="margin-top:6px">+ 도구 추가</button>';
+  };
+  drawE();
+  $("eTools").onclick = e => {
+    const r = e.target.closest("[data-et]");
+    if (r) { const id = r.dataset.et; eTools = eTools.includes(id) ? eTools.filter(x => x !== id) : [...eTools, id]; drawE(); }
+    else if (e.target.id === "eTAdd") openPicker({ title: "🧰 이번 수술 도구", sub: l.name + (l.doc ? " · " + l.doc : ""), get: () => eTools, put: a => { eTools = a; }, done: drawE }, true);
+  };
   box.style.display = "block";
   $("eNo").onclick = () => { box.style.display = "none"; };
   $("eYes").onclick = () => {
     l.date = $("eDate").value || l.date;
     l.name = $("eName").value; l.appr = $("eAppr").value; l.doc = $("eDoc").value; l.role = $("eRole").value;
     l.diff = +$("eDiff").value; l.self = +$("eSelf").value; l.memo = $("eMemo").value;
+    if (eTools.length || Array.isArray(l.tools)) l.tools = eTools;
     recalcXP(); store(logs);
     box.style.display = "none";
     say("기록을 수정했어요");
@@ -1120,7 +1189,7 @@ function renderDash(){
     const arr = groups[k], ap = {};
     arr.forEach(l => { const a = l.appr || "방식 미선택"; ap[a] = (ap[a] || 0) + 1; });
     const apTags = Object.entries(ap).sort((a, b) => b[1] - a[1]).map(([a, c]) => `<span class="tag">${h(a)} ${c}</span>`).join("");
-    const memos = arr.map(l => `<div class="memo"><div class="mt">${l.appr ? `<div><span class="tag">${h(l.appr)}</span></div>` : ""}<div>${l.memo && l.memo.trim() ? h(l.memo) : '<span class="sub">메모 없음</span>'}</div></div><button class="ed" data-mid="${l.id}">수정</button></div>`).join("");
+    const memos = arr.map(l => `<div class="memo"><div class="mt">${l.appr || (l.tools && l.tools.length) ? `<div>${l.appr ? `<span class="tag">${h(l.appr)}</span>` : ""}${l.tools && l.tools.length ? `<span class="tag">🧰 ${l.tools.length}</span>` : ""}</div>` : ""}<div>${l.memo && l.memo.trim() ? h(l.memo) : '<span class="sub">메모 없음</span>'}</div></div><button class="ed" data-mid="${l.id}">수정</button></div>`).join("");
     const key = dashName + "|" + k, open = openCards.has(key);
     const note = prefNotes[key] || "";
     const tl = toolsOf(key);
@@ -1547,6 +1616,8 @@ $("save").onclick = () => {
   const before = levelOf(logs.reduce((a,l)=>a+l.xp,0));
   const s = { id: Date.now(), date: $("date").value, name, role: $("role").value,
     min: 0, diff: +$("diff").value, self: +$("self").value, memo: $("memo").value, doc: $("doc").value, appr: $("appr").value };
+  if (fKey) s.tools = formTools().slice();
+  fDirty = false; fTools = [];   // 다음 기록은 다시 선호 도구에서 시작
   s.xp = calcXP(s, !logs.some(l => l.name === name));
   logs.push(s); store(logs);
   const after = levelOf(logs.reduce((a,l)=>a+l.xp,0));
