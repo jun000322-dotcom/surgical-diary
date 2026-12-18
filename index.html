@@ -69,6 +69,7 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
 .dcard{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
 .dtitle{font-weight:700;margin-bottom:4px}
 .dhead{cursor:pointer}
+.glove{font-size:12px;font-weight:700;color:var(--main);white-space:nowrap}
 .memo{display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;font-size:14px}
 .mt{flex:1;white-space:pre-wrap;word-break:break-word}
 .memo .ed{float:none;flex:none;margin:0}
@@ -210,7 +211,7 @@ button{background:var(--main);color:var(--on);border:0;font-weight:700;margin-to
     <div id="prevBody"></div>
   </details>
   <details class="fold" id="ftFold" open hidden>
-    <summary><span class="ft">🧰 이번 수술 도구</span><span class="fv" id="ftSum"></span></summary>
+    <summary><span class="ft">🧰 이번 수술 도구</span><span class="fv" id="ftGlove"></span><span class="fv" id="ftSum"></span></summary>
     <div id="ftBody"></div>
   </details>
   <div class="row">
@@ -348,6 +349,9 @@ function docCount(name){ return logs.filter(l => l.doc === name).length; }
 function storeDocs(){ try{ localStorage.setItem(DOCKEY, JSON.stringify(docs)); }catch(e){} }
 function docDept(o){ return DEPTS.includes(o.dept) ? o.dept : "ETC"; }
 function docSub(o){ return (o.sub && (subs[docDept(o)] || []).includes(o.sub)) ? o.sub : ""; }
+// 장갑 사이즈: 집도의마다 하나 (짧은 글, 예: 6.5 · 7 / 7.5 이중)
+function gloveOf(name){ const o = docs.find(x => x.name === name); return o && o.glove ? String(o.glove).trim() : ""; }
+function gloveTag(name){ const g = gloveOf(name); return g ? ` <span class="glove">🧤${h(g)}</span>` : ""; }
 
 // 수술 방식 항목: 분과/집도의 탭에서 추가·수정·삭제·순서 바꾸기 (백업 대상)
 const AKEY = "surgeryApprs", DEF_APPR = ["복강경", "개복", "로봇", "기타"];
@@ -438,6 +442,7 @@ function renderFormTools(){
   const sel = formTools(), pref = toolsOf(key);
   const show = [...pref, ...sel.filter(x => !pref.includes(x))];
   $("ftSum").textContent = show.length ? `${sel.length}개 체크` : "";
+  $("ftGlove").textContent = gloveOf(d) ? "🧤" + gloveOf(d) : "";
   const rows = groupIds(show).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => { const on = sel.includes(id); return `<div class="trow${on ? " on" : ""}" data-ft="${h(id)}"><span class="bx">${on ? "✓" : ""}</span><span class="tn">${h(tname(id))}</span>${toolTags(findTool(id))}</div>`; }).join("")).join("");
   $("ftBody").innerHTML = (show.length ? rows : '<p class="sub" style="margin:0 0 6px">아직 선호 도구가 없어요</p>')
     + `<div style="margin-top:6px">${!pref.length && otherPrefs(n, d).length ? `<button class="srt" data-fa="imp">${h(d)} 다른 수술 도구 불러오기</button>` : ""}${pref.length ? "" : '<button class="srt" data-fa="pref">추가하기</button>'}<button class="srt" data-fa="add">+ 도구 추가</button>${pref.length ? '<button class="srt" data-fa="pref">선호 도구 수정</button>' : ""}</div>`;
@@ -792,15 +797,17 @@ $("addType").onclick = () => {
   render();
 };
 // 수술·집도의 수정 창: 이름 · 과 · 분과를 한 번에 바꾸고, 삭제도 여기서
-function openItemEdit({ title, label, name, dept, sub, onSave, delMsg, onDel }){
-  const box = $("editbox");
+function openItemEdit({ title, label, name, dept, sub, glove, onSave, delMsg, onDel }){
+  const box = $("editbox"), hasGlove = glove !== undefined;
   box.innerHTML = `<div class="panel"><h2>${title}</h2>
     <label>${label}</label><input id="ieName">
     <div class="row"><div><label>과</label><select id="ieDept">${DEPTS.map(d => `<option${d === dept ? " selected" : ""}>${h(d)}</option>`).join("")}</select></div>
       <div><label>분과</label><select id="ieSub"></select></div></div>
+    ${hasGlove ? '<label>🧤 장갑 사이즈</label><input id="ieGlove" placeholder="예: 6.5 · 7 / 7.5 이중" autocomplete="off">' : ""}
     <div class="row"><button id="eNo">취소</button><button id="eYes">저장</button></div>
     <button id="ieDel" style="background:none;color:#ef4444;border:1px solid var(--line);margin-top:14px">삭제</button></div>`;
   $("ieName").value = name;
+  if (hasGlove) $("ieGlove").value = glove;
   const fillSub = cur => {
     $("ieSub").innerHTML = "<option value=''>분과 없음</option>" + (subs[$("ieDept").value] || []).map(s => `<option${s === cur ? " selected" : ""}>${h(s)}</option>`).join("");
   };
@@ -812,7 +819,7 @@ function openItemEdit({ title, label, name, dept, sub, onSave, delMsg, onDel }){
   $("eYes").onclick = () => {
     const n = $("ieName").value.trim();
     if (!n) { say(`${label}을 입력해 주세요`); return; }
-    if (onSave(n, $("ieDept").value, $("ieSub").value) !== false) { close(); render(); }
+    if (onSave(n, $("ieDept").value, $("ieSub").value, hasGlove ? $("ieGlove").value.trim() : undefined) !== false) { close(); render(); }
   };
   $("ieDel").onclick = async () => { close(); if (await ask(delMsg)) { onDel(); render(); } };
 }
@@ -890,7 +897,7 @@ function renderDocs(){
   if (docs.some(o => o.name === prev)) sel.value = prev;
   const row = i => {
     const o = docs[i], n = logs.filter(l => l.doc === o.name).length;
-    return `<div class="item"><button class="ed" data-i="${i}">수정</button>${h(o.name)} <span class="tag">${n}회</span>${docSub(o) && docSelSub === "all" ? `<span class="tag">${h(docSub(o))}</span>` : ""}</div>`;
+    return `<div class="item"><button class="ed" data-i="${i}">수정</button>${h(o.name)}${gloveTag(o.name)} <span class="tag">${n}회</span>${docSub(o) && docSelSub === "all" ? `<span class="tag">${h(docSub(o))}</span>` : ""}</div>`;
   };
   const withItems = DEPTS.filter(d => docs.some(o => docDept(o) === d));
   if (!withItems.includes(docSelDept)) docSelDept = withItems[0] || null;
@@ -920,17 +927,19 @@ $("addDoc").onclick = () => {
 $("docList").addEventListener("click", e => {
   if (!e.target.classList.contains("ed")) return;
   const i = +e.target.dataset.i, o = docs[i], old = o.name;
-  openItemEdit({ title: "집도의 수정", label: "집도의 이름", name: old, dept: docDept(o), sub: docSub(o),
+  openItemEdit({ title: "집도의 수정", label: "집도의 이름", name: old, dept: docDept(o), sub: docSub(o), glove: o.glove || "",
     delMsg: "이 집도의를 목록에서 삭제할까요? (지난 기록은 그대로 남아요)",
     onDel: () => { docs.splice(i, 1); storeDocs(); },
-    onSave: (name, d, sb) => {
+    onSave: (name, d, sb, gl) => {
       if (name !== old && docs.some(x => x.name === name)) { alert("이미 있는 집도의예요"); return false; }
       if (name !== old) {
         logs.forEach(l => { if (l.doc === old) l.doc = name; }); store(logs);
         const end = "|" + old, mv = obj => Object.keys(obj).forEach(k => { if (k.endsWith(end)) { obj[k.slice(0, -old.length) + name] = obj[k]; delete obj[k]; } });
         mv(prefNotes); storePrefs(); mv(tools); storeTools();
       }
-      o.name = name; o.dept = d; o.sub = sb; storeDocs();
+      o.name = name; o.dept = d; o.sub = sb;
+      if (gl) o.glove = gl; else delete o.glove;
+      storeDocs();
       if (d !== docSelDept) { docSelDept = d; docSelSub = sb; } else if (docSelSub !== null && docSelSub !== "all") docSelSub = sb;
     } });
 });
@@ -1224,7 +1233,9 @@ function renderDash(){
     const tl = toolsOf(key);
     const toolCard = k ? `<div class="pref"><div><div class="ph"><div class="pt">🧰 선호 도구</div><button class="ed" data-tk="${h(key)}">수정</button></div><div>${tl.length ? groupIds(tl).map(([c, ids]) => `<div class="tcat">${h(c)}</div>` + ids.map(id => `<div class="tline"><span class="tn">· ${h(tname(id))}</span>${toolTags(findTool(id))}</div>`).join("")).join("") : '<span class="sub">아직 도구가 없어요. 수정을 눌러 골라 보세요</span>'}</div></div></div>` : "";
     const prefBox = k ? `<div class="pref"><div><div class="ph"><div class="pt">📌 이 수술 노트</div><button class="ed" data-pk="${h(key)}">수정</button></div><div class="pb">${note.trim() ? h(note) : '<span class="sub">아직 노트가 없어요. 수정을 눌러 적어 보세요</span>'}</div></div></div>` : "";
-    return `<div class="dcard"><div class="dhead" data-k="${h(key)}"><div class="dtitle">${open ? "▾" : "▸"} ${k ? "🩺 " + h(k) : "집도의 미지정"} <span class="tag">${arr.length}회</span></div><div>${apTags}</div></div>${toolCard}${prefBox}${open ? memos : ""}</div>`;
+    // 카드는 접힌 채로 시작. 제목을 누르면 선호 도구 · 노트 · 지난 메모가 한꺼번에 펼쳐짐
+    const hint = k ? [tl.length ? `🧰 ${tl.length}` : "", note.trim() ? "📌" : ""].filter(Boolean).join(" · ") : "";
+    return `<div class="dcard"><div class="dhead" data-k="${h(key)}"><div class="dtitle">${open ? "▾" : "▸"} ${k ? "🩺 " + h(k) + gloveTag(k) : "집도의 미지정"} <span class="tag">${arr.length}회</span>${hint ? `<span class="tag">${hint}</span>` : ""}</div><div>${apTags}</div></div>${open ? toolCard + prefBox + memos : ""}</div>`;
   }).join("");
   $("list").innerHTML = (shown.length ? `<div class="ngrid">${btns}</div>` : '<p class="sub">찾는 수술이 없어요.</p>') + more + `<div class="dh" style="margin-top:6px">${h(dashName)} · 총 ${mine.length}회</div>` + (cards || '<p class="sub">아직 이 수술의 기록이 없어요.</p>');
 }
